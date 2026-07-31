@@ -543,6 +543,15 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     return;
   }
 
+  if (result.status === "rate_limited") {
+    res.status(429).json({
+      code: "rate_limited",
+      error: "Too many code requests. Please wait before requesting another code.",
+      retryAfterSeconds: result.retryAfterSeconds,
+    });
+    return;
+  }
+
   // Send verification code via email.
   const appName = process.env.APP_NAME ?? "PikaDrop";
   const sent = await sendEmail(

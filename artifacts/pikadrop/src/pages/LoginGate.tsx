@@ -96,9 +96,15 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
     try {
       const { ok, data } = await apiFetch("/auth/register", { email });
       if (!ok) {
-        const code = (data as { code?: string }).code;
-        if (code === "already_exists") setError(t("email.alreadyExists"));
-        else setError(t("email.genericError"));
+        const errData = data as { code?: string; retryAfterSeconds?: number };
+        if (errData.code === "already_exists") {
+          setError(t("email.alreadyExists"));
+        } else if (errData.code === "rate_limited") {
+          const mins = Math.ceil((errData.retryAfterSeconds ?? 600) / 60);
+          setError(t("email.rateLimited").replace("{n}", String(mins)));
+        } else {
+          setError(t("email.genericError"));
+        }
         return;
       }
       const d = data as { codeForDev?: string };

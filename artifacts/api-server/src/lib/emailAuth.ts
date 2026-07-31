@@ -20,6 +20,44 @@ const VERIFY_CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 // ---------------------------------------------------------------------------
+// Registration rate limiter (in-memory, per email)
+// ---------------------------------------------------------------------------
+
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
+const RATE_LIMIT_MAX = 3; // max requests per window
+
+interface RateLimitEntry {
+  count: number;
+  windowStart: number;
+}
+
+const registrationRateLimit = new Map<string, RateLimitEntry>();
+
+/**
+ * Check and record a code-request attempt for the given email.
+ * Returns null if allowed, or the number of seconds to wait if rate-limited.
+ */
+function checkRegistrationRateLimit(email: string): number | null {
+  const key = email.toLowerCase();
+  const now = Date.now();
+  const entry = registrationRateLimit.get(key);
+
+  if (!entry || now - entry.windowStart >= RATE_LIMIT_WINDOW_MS) {
+    // New window
+    registrationRateLimit.set(key, { count: 1, windowStart: now });
+    return null;
+  }
+
+  if (entry.count >= RATE_LIMIT_MAX) {
+    const retryAfterMs = RATE_LIMIT_WINDOW_MS - (now - entry.windowStart);
+    return Math.ceil(retryAfterMs / 1000);
+  }
+
+  entry.count += 1;
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // Password hashing (scrypt)
 // ---------------------------------------------------------------------------
 
@@ -75,7 +113,8 @@ function generateResetToken(): string {
 
 export type StartRegistrationResult =
   | { status: "ok"; codeForDev?: string }
-  | { status: "already_verified" };
+  | { status: "already_verified" }
+  | { status: "rate_limited"; retryAfterSeconds: number };
 
 /**
  * Start (or restart) registration for an email address:
@@ -86,7 +125,12 @@ export type StartRegistrationResult =
  * Returns the plaintext code so the caller can send it via email.
  * In dev (no RESEND_API_KEY) the code is also returned for debugging.
  */
-export async function startRegistration(email: string): Promise<{ status: "ok"; plainCode: string } | { status: "already_verified" }> {
+export async function startRegistration(email: string): Promise<{ status: "ok"; plainCode: string } | { status: "already_verified" } | { status: "rate_limited"; retryAfterSeconds: number }> {
+  const retryAfter = checkRegistrationRateLimit(email);
+  if (retryAfter !== null) {
+    return { status: "rate_limited", retryAfterSeconds: retryAfter };
+  }
+
   const [existing] = await db
     .select({ id: emailUsersTable.id, emailVerifiedAt: emailUsersTable.emailVerifiedAt })
     .from(emailUsersTable)

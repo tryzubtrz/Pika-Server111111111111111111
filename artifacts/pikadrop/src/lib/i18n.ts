@@ -641,6 +641,7 @@ const dict: Record<Lang, Record<string, string>> = {
     "email.show": "Show",
     "email.hide": "Hide",
     "email.banned": "Your account has been suspended.",
+    "email.rateLimited": "Too many requests. Please wait {n} minute(s) before requesting another code.",
     "email.tgHint": "Open PikaDrop inside Telegram to sign in.",
   },
   uk: {
