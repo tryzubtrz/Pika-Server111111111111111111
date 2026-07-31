@@ -2953,6 +2953,87 @@ export const TransferSuperFounderResponse = zod.object({
 
 
 /**
+ * @summary Get platform settings (bot token masked, owner ID, app info)
+ */
+export const GetPlatformSettingsResponse = zod.object({
+  "telegram_bot_token": zod.string().nullish(),
+  "telegram_bot_username": zod.string().nullish(),
+  "owner_telegram_id": zod.string().nullish(),
+  "app_name": zod.string().nullish(),
+  "app_tagline": zod.string().nullish(),
+  "app_theme_color": zod.string().nullish(),
+  "has_bot_token": zod.boolean().optional()
+})
+
+
+/**
+ * @summary Update Telegram bot token and/or username
+ */
+export const UpdateBotSettingsBody = zod.object({
+  "token": zod.string().optional(),
+  "username": zod.string().optional()
+})
+
+export const UpdateBotSettingsResponse = zod.object({
+  "ok": zod.boolean().optional()
+})
+
+
+/**
+ * @summary Update owner Telegram ID
+ */
+export const UpdateOwnerSettingsBody = zod.object({
+  "telegramId": zod.string()
+})
+
+export const UpdateOwnerSettingsResponse = zod.object({
+  "ok": zod.boolean().optional()
+})
+
+
+/**
+ * @summary Update app name, tagline, theme color
+ */
+export const UpdateAppSettingsBody = zod.object({
+  "name": zod.string().optional(),
+  "tagline": zod.string().optional(),
+  "themeColor": zod.string().optional()
+})
+
+export const UpdateAppSettingsResponse = zod.object({
+  "ok": zod.boolean().optional()
+})
+
+
+/**
+ * @summary Public platform info (name, tagline, bot username)
+ */
+export const GetPlatformInfoResponse = zod.object({
+  "app_name": zod.string().nullish(),
+  "app_tagline": zod.string().nullish(),
+  "app_theme_color": zod.string().nullish(),
+  "telegram_bot_username": zod.string().nullish()
+})
+
+
+/**
+ * @summary Login via Telegram Login Widget (web, not Mini App)
+ */
+export const TelegramWebLoginBody = zod.record(zod.string(), zod.string())
+
+export const TelegramWebLoginResponse = zod.object({
+  "authenticated": zod.boolean(),
+  "user": zod.object({
+  "telegramId": zod.number().optional(),
+  "username": zod.string().nullish(),
+  "firstName": zod.string().nullish(),
+  "lastName": zod.string().nullish(),
+  "photoUrl": zod.string().nullish()
+}).optional()
+})
+
+
+/**
  * @summary List all units for a product (admin)
  */
 export const ListProductUnitsParams = zod.object({

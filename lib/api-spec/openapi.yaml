@@ -2829,6 +2829,140 @@ paths:
                   ok: { type: boolean }
                   message: { type: string }
 
+  # ── Platform Settings ────────────────────────────────────────────────────
+
+  /admin/platform-settings:
+    get:
+      operationId: getPlatformSettings
+      tags: [settings]
+      summary: Get platform settings (bot token masked, owner ID, app info)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformSettings"
+
+  /admin/platform-settings/bot:
+    put:
+      operationId: updateBotSettings
+      tags: [settings]
+      summary: Update Telegram bot token and/or username
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string }
+                username: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /admin/platform-settings/owner:
+    put:
+      operationId: updateOwnerSettings
+      tags: [settings]
+      summary: Update owner Telegram ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [telegramId]
+              properties:
+                telegramId: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /admin/platform-settings/app:
+    put:
+      operationId: updateAppSettings
+      tags: [settings]
+      summary: Update app name, tagline, theme color
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                tagline: { type: string }
+                themeColor: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /platform-info:
+    get:
+      operationId: getPlatformInfo
+      tags: [settings]
+      summary: Public platform info (name, tagline, bot username)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformInfo"
+
+  /auth/telegram-web:
+    post:
+      operationId: telegramWebLogin
+      tags: [auth]
+      summary: Login via Telegram Login Widget (web, not Mini App)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, hash, auth_date]
+              additionalProperties:
+                type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authenticated]
+                properties:
+                  authenticated: { type: boolean }
+                  user:
+                    type: object
+                    properties:
+                      telegramId: { type: integer }
+                      username: { type: string, nullable: true }
+                      firstName: { type: string, nullable: true }
+                      lastName: { type: string, nullable: true }
+                      photoUrl: { type: string, nullable: true }
+
   # ── Product Units ─────────────────────────────────────────────────────────
 
   /products/{id}/units:
@@ -5030,3 +5164,22 @@ components:
         lng: { type: number }
         placementNote: { type: string }
         status: { type: string }
+
+    PlatformSettings:
+      type: object
+      properties:
+        telegram_bot_token: { type: string, nullable: true }
+        telegram_bot_username: { type: string, nullable: true }
+        owner_telegram_id: { type: string, nullable: true }
+        app_name: { type: string, nullable: true }
+        app_tagline: { type: string, nullable: true }
+        app_theme_color: { type: string, nullable: true }
+        has_bot_token: { type: boolean }
+
+    PlatformInfo:
+      type: object
+      properties:
+        app_name: { type: string, nullable: true }
+        app_tagline: { type: string, nullable: true }
+        app_theme_color: { type: string, nullable: true }
+        telegram_bot_username: { type: string, nullable: true }

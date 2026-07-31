@@ -1476,6 +1476,23 @@ export interface UpdateProductUnitInput {
   status?: string;
 }
 
+export interface PlatformSettings {
+  telegram_bot_token?: string | null;
+  telegram_bot_username?: string | null;
+  owner_telegram_id?: string | null;
+  app_name?: string | null;
+  app_tagline?: string | null;
+  app_theme_color?: string | null;
+  has_bot_token?: boolean;
+}
+
+export interface PlatformInfo {
+  app_name?: string | null;
+  app_tagline?: string | null;
+  app_theme_color?: string | null;
+  telegram_bot_username?: string | null;
+}
+
 export type CheckAdminOtpEligible200 = {
   eligible: boolean;
 };
@@ -1623,6 +1640,48 @@ export type TransferSuperFounderBody = {
 export type TransferSuperFounder200 = {
   ok?: boolean;
   message?: string;
+};
+
+export type UpdateBotSettingsBody = {
+  token?: string;
+  username?: string;
+};
+
+export type UpdateBotSettings200 = {
+  ok?: boolean;
+};
+
+export type UpdateOwnerSettingsBody = {
+  telegramId: string;
+};
+
+export type UpdateOwnerSettings200 = {
+  ok?: boolean;
+};
+
+export type UpdateAppSettingsBody = {
+  name?: string;
+  tagline?: string;
+  themeColor?: string;
+};
+
+export type UpdateAppSettings200 = {
+  ok?: boolean;
+};
+
+export type TelegramWebLoginBody = {[key: string]: string};
+
+export type TelegramWebLogin200User = {
+  telegramId?: number;
+  username?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  photoUrl?: string | null;
+};
+
+export type TelegramWebLogin200 = {
+  authenticated: boolean;
+  user?: TelegramWebLogin200User;
 };
 
 export type DeleteProductUnit200 = {

@@ -102,7 +102,7 @@ export * from './notificationsUpdate';
 export * from './order';
 export * from './ownerPasswordResponse';
 export * from './patchConstructorModule200';
-// PatchConstructorModuleBody already exported from api.ts as zod schema
+// PatchConstructorModuleBody — already exported from api.ts as zod schema
 export * from './paymentProvider';
 export * from './paymentProviderConfig';
 export * from './paymentProviderUpdate';
@@ -113,6 +113,8 @@ export * from './placement';
 export * from './placementInput';
 export * from './placementStatus';
 export * from './placementUpdateInput';
+export * from './platformInfo';
+export * from './platformSettings';
 export * from './product';
 export * from './productInput';
 export * from './productStatus';
@@ -139,9 +141,9 @@ export * from './sendGiftInput';
 export * from './sendMessageInput';
 export * from './sendMessageInputAttachmentType';
 export * from './setConstructorAdminPermissions200';
-// SetConstructorAdminPermissionsBody already exported from api.ts
+// SetConstructorAdminPermissionsBody — already exported from api.ts as zod schema
 export * from './setConstructorUserPermissions200';
-// SetConstructorUserPermissionsBody already exported from api.ts
+// SetConstructorUserPermissionsBody — already exported from api.ts as zod schema
 export * from './setLanguageRequest';
 export * from './setLanguageRequestLanguage';
 export * from './setMyLanguage200';
@@ -159,17 +161,26 @@ export * from './supportRequestStatus';
 export * from './telegramLoginInput';
 export * from './telegramUser';
 export * from './telegramUserAuthType';
+export * from './telegramWebLogin200';
+export * from './telegramWebLogin200User';
+// TelegramWebLoginBody — already exported from api.ts as zod schema
 export * from './tonAddressInput';
 export * from './tonAddressResponse';
 export * from './transferSuperFounder200';
-// TransferSuperFounderBody already exported from api.ts
+// TransferSuperFounderBody — already exported from api.ts as zod schema
 export * from './tronAddressInput';
 export * from './tronAddressResponse';
 export * from './updateAdminAccountInput';
 export * from './updateAdminAccountInputRole';
+export * from './updateAppSettings200';
+// UpdateAppSettingsBody — already exported from api.ts as zod schema
+export * from './updateBotSettings200';
+// UpdateBotSettingsBody — already exported from api.ts as zod schema
 export * from './updateDeliveryRequestInput';
 export * from './updateDeliveryRequestInputStatus';
 export * from './updateMyNotifications200';
+export * from './updateOwnerSettings200';
+// UpdateOwnerSettingsBody — already exported from api.ts as zod schema
 export * from './updateProductUnitInput';
 export * from './updateSupportRequestInput';
 export * from './updateSupportRequestInputStatus';

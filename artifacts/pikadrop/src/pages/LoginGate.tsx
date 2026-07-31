@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Lock, Loader2, RefreshCw, Mail, Eye, EyeOff, AlertCircle, CheckCircle } from "lucide-react";
+import { Lock, Loader2, RefreshCw, Mail, Eye, EyeOff, AlertCircle, CheckCircle, Send } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -160,6 +160,13 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
   const isEmailMode = authMode === "email_only" || authMode === "both";
   const isTelegramMode = authMode === "telegram_only" || authMode === "both";
   const hasBothModes = authMode === "both";
+
+  // Check if we're in Telegram Mini App context
+  const isTelegramWebApp = !!(
+    typeof window !== "undefined" &&
+    window.Telegram?.WebApp?.initData &&
+    window.Telegram.WebApp.initData.length > 0
+  );
 
   // ── Telegram-only loading / waiting screen ────────────────────────────────
   if (loading || authMode === null) {

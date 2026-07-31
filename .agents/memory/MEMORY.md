@@ -1,0 +1,3 @@
+- [Orval zod duplicates](orval-zod-duplicates.md) — codegen creates duplicate exports; auto-patched by fix-zod-duplicates.mjs after every codegen run
+- [DB project references rebuild](db-project-refs.md) — after schema changes, must run `cd lib/db && npx tsc --build` before typechecking dependent packages
+- [Telegram window type](telegram-window-type.md) — window.Telegram not typed by default; declaration lives at artifacts/pikadrop/src/types/telegram.d.ts

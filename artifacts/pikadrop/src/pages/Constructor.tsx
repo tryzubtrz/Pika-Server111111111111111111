@@ -14,6 +14,12 @@ import {
   RotateCcw,
   UserPlus,
   AlertTriangle,
+  Server,
+  Eye,
+  EyeOff,
+  Mail,
+  Send,
+  Smartphone,
 } from "lucide-react";
 import {
   useListConstructorModules,
@@ -30,6 +36,8 @@ import {
   useAddFounder,
   useRemoveFounder,
   useTransferSuperFounder,
+  useGetAuthModeSetting,
+  useSetAuthModeSetting,
   type ConstructorModule,
   type PaymentProvider,
   type ConstructorUserSummary,
@@ -42,6 +50,7 @@ import {
   getListFoundersQueryKey,
   getGetConstructorUserPermissionsQueryKey,
   getGetConstructorAdminPermissionsQueryKey,
+  getGetAuthModeSettingQueryKey,
 } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1062,6 +1071,350 @@ function FoundersTab() {
   );
 }
 
+function PlatformTab() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: authMode } = useGetAuthModeSetting();
+  const setAuthMode = useSetAuthModeSetting();
+
+  const [botToken, setBotToken] = useState("");
+  const [botUsername, setBotUsername] = useState("");
+  const [showToken, setShowToken] = useState(false);
+  const [ownerId, setOwnerId] = useState("");
+  const [appName, setAppName] = useState("");
+  const [appTagline, setAppTagline] = useState("");
+  const [themeColor, setThemeColor] = useState("#FFC800");
+
+  const [platformSettings, setPlatformSettings] = useState<{
+    botConfigured: boolean;
+    botUsername?: string;
+    ownerId?: number;
+    appName?: string;
+    appTagline?: string;
+    themeColor?: string;
+  } | null>(null);
+
+  const [loading, setLoading] = useState(false);
+
+  // Fetch platform settings on mount
+  useState(() => {
+    const fetchPlatformSettings = async () => {
+      try {
+        const res = await fetch("/api/admin/platform-settings", { credentials: "include" });
+        if (res.ok) {
+          const data = await res.json();
+          setPlatformSettings(data);
+          if (data.botUsername) setBotUsername(data.botUsername);
+          if (data.ownerId) setOwnerId(String(data.ownerId));
+          if (data.appName) setAppName(data.appName);
+          if (data.appTagline) setAppTagline(data.appTagline);
+          if (data.themeColor) setThemeColor(data.themeColor);
+        }
+      } catch {
+        // Silently fail
+      }
+    };
+    void fetchPlatformSettings();
+  });
+
+  const handleSaveBot = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/platform-settings/bot", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          token: botToken || undefined,
+          username: botUsername || undefined,
+        }),
+      });
+
+      if (!res.ok) throw new Error("Failed");
+
+      toast({ description: "Налаштування бота збережено" });
+    } catch {
+      toast({ description: "Помилка збереження", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveOwner = async () => {
+    const id = parseInt(ownerId.trim(), 10);
+    if (isNaN(id) || id <= 0) {
+      toast({ description: "Невірний Telegram ID", variant: "destructive" });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/platform-settings/owner", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ ownerId: id }),
+      });
+
+      if (!res.ok) throw new Error("Failed");
+
+      toast({ description: "ID власника збережено" });
+    } catch {
+      toast({ description: "Помилка збереження", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveApp = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/platform-settings/app", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          name: appName || undefined,
+          tagline: appTagline || undefined,
+          themeColor: themeColor || undefined,
+        }),
+      });
+
+      if (!res.ok) throw new Error("Failed");
+
+      toast({ description: "Налаштування застосунку збережено" });
+    } catch {
+      toast({ description: "Помилка збереження", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAuthModeChange = (mode: "telegram_only" | "email_only" | "both") => {
+    setAuthMode.mutate(
+      { data: { authMode: mode } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getGetAuthModeSettingQueryKey() });
+          toast({ description: "Режим авторизації оновлено" });
+        },
+        onError: () => {
+          toast({ description: "Помилка оновлення", variant: "destructive" });
+        },
+      }
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Bot Configuration */}
+      <div className="rounded-2xl bg-card border border-border/50 overflow-hidden">
+        <div className="px-4 py-3 border-b border-border/30 flex items-center gap-3 bg-muted/30">
+          <Send className="w-5 h-5 text-primary" />
+          <div className="flex-1">
+            <p className="font-bold text-sm uppercase tracking-widest">Конфігурація бота</p>
+          </div>
+          <div
+            className={`w-2 h-2 rounded-full ${
+              platformSettings?.botConfigured ? "bg-emerald-400" : "bg-zinc-500"
+            }`}
+          />
+        </div>
+        <div className="p-4 space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-bold uppercase tracking-widest opacity-70">
+              Bot Token
+            </label>
+            <div className="relative">
+              <Input
+                type={showToken ? "text" : "password"}
+                value={botToken}
+                onChange={(e) => setBotToken(e.target.value)}
+                placeholder="••••••:XXXXXXXXXX"
+                className="pr-10 font-mono text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => setShowToken(!showToken)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <p className="text-[10px] text-muted-foreground">Зберігається зашифровано</p>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-bold uppercase tracking-widest opacity-70">
+              Bot Username
+            </label>
+            <div className="flex gap-2">
+              <span className="flex items-center text-muted-foreground px-3 border border-r-0 border-border rounded-l-lg bg-muted/30">
+                @
+              </span>
+              <Input
+                value={botUsername}
+                onChange={(e) => setBotUsername(e.target.value)}
+                placeholder="mypikabot"
+                className="flex-1 rounded-l-none"
+              />
+            </div>
+          </div>
+
+          <Button onClick={handleSaveBot} disabled={loading} className="w-full" size="sm">
+            Зберегти
+          </Button>
+        </div>
+      </div>
+
+      {/* Owner */}
+      <div className="rounded-2xl bg-card border border-border/50 overflow-hidden">
+        <div className="px-4 py-3 border-b border-border/30 flex items-center gap-3 bg-muted/30">
+          <Shield className="w-5 h-5 text-primary" />
+          <p className="font-bold text-sm uppercase tracking-widest">Telegram ID власника</p>
+        </div>
+        <div className="p-4 space-y-3">
+          <Input
+            type="number"
+            value={ownerId}
+            onChange={(e) => setOwnerId(e.target.value)}
+            placeholder="123456789"
+            className="font-mono"
+          />
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Цей акаунт отримуватиме системні сповіщення та одноразові паролі
+          </p>
+          <Button onClick={handleSaveOwner} disabled={loading} className="w-full" size="sm">
+            Зберегти
+          </Button>
+        </div>
+      </div>
+
+      {/* Auth Mode */}
+      <div className="rounded-2xl bg-card border border-border/50 overflow-hidden">
+        <div className="px-4 py-3 border-b border-border/30 flex items-center gap-3 bg-muted/30">
+          <Users className="w-5 h-5 text-primary" />
+          <p className="font-bold text-sm uppercase tracking-widest">Спосіб входу користувачів</p>
+        </div>
+        <div className="p-4 space-y-2">
+          <button
+            onClick={() => handleAuthModeChange("telegram_only")}
+            className={`w-full p-3 rounded-xl border transition-all text-left ${
+              authMode?.authMode === "telegram_only"
+                ? "border-primary bg-primary/10"
+                : "border-border/50 bg-background/50 hover:border-primary/30"
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <Send className="w-5 h-5 text-primary" />
+              <div className="flex-1">
+                <p className="font-semibold text-sm">Тільки Telegram</p>
+                <p className="text-xs text-muted-foreground">Mini App авторизація</p>
+              </div>
+            </div>
+          </button>
+
+          <button
+            onClick={() => handleAuthModeChange("email_only")}
+            className={`w-full p-3 rounded-xl border transition-all text-left ${
+              authMode?.authMode === "email_only"
+                ? "border-primary bg-primary/10"
+                : "border-border/50 bg-background/50 hover:border-primary/30"
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <Mail className="w-5 h-5 text-primary" />
+              <div className="flex-1">
+                <p className="font-semibold text-sm">Тільки Email</p>
+                <p className="text-xs text-muted-foreground">Веб-логін без Telegram</p>
+              </div>
+            </div>
+          </button>
+
+          <button
+            onClick={() => handleAuthModeChange("both")}
+            className={`w-full p-3 rounded-xl border transition-all text-left ${
+              authMode?.authMode === "both"
+                ? "border-primary bg-primary/10"
+                : "border-border/50 bg-background/50 hover:border-primary/30"
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex gap-1">
+                <Send className="w-4 h-4 text-primary" />
+                <Mail className="w-4 h-4 text-primary" />
+              </div>
+              <div className="flex-1">
+                <p className="font-semibold text-sm">Telegram + Email</p>
+                <p className="text-xs text-muted-foreground">Обидва способи</p>
+              </div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {/* PWA Settings */}
+      <div className="rounded-2xl bg-card border border-border/50 overflow-hidden">
+        <div className="px-4 py-3 border-b border-border/30 flex items-center gap-3 bg-muted/30">
+          <Smartphone className="w-5 h-5 text-primary" />
+          <p className="font-bold text-sm uppercase tracking-widest">Налаштування застосунку</p>
+        </div>
+        <div className="p-4 space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-bold uppercase tracking-widest opacity-70">
+              App Name
+            </label>
+            <Input
+              value={appName}
+              onChange={(e) => setAppName(e.target.value)}
+              placeholder="PikaDrop"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-bold uppercase tracking-widest opacity-70">
+              App Tagline
+            </label>
+            <Input
+              value={appTagline}
+              onChange={(e) => setAppTagline(e.target.value)}
+              placeholder="Швидкий маркетплейс"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-bold uppercase tracking-widest opacity-70">
+              Theme Color
+            </label>
+            <div className="flex gap-2">
+              <Input
+                type="color"
+                value={themeColor}
+                onChange={(e) => setThemeColor(e.target.value)}
+                className="w-16 h-10 p-1 cursor-pointer"
+              />
+              <Input
+                value={themeColor}
+                onChange={(e) => setThemeColor(e.target.value)}
+                placeholder="#FFC800"
+                className="flex-1 font-mono"
+              />
+            </div>
+          </div>
+
+          <p className="text-[10px] text-muted-foreground leading-relaxed">
+            Ці налаштування впливають на встановлений PWA на телефоні
+          </p>
+
+          <Button onClick={handleSaveApp} disabled={loading} className="w-full" size="sm">
+            Зберегти
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Constructor() {
   return (
     <div className="space-y-4">
@@ -1102,6 +1455,10 @@ export default function Constructor() {
               <Crown className="w-4 h-4 mr-1" />
               Засновники
             </TabsTrigger>
+            <TabsTrigger value="platform" className="flex-1">
+              <Server className="w-4 h-4 mr-1" />
+              ⚙️ Платформа
+            </TabsTrigger>
           </TabsList>
         </ScrollArea>
 
@@ -1123,6 +1480,10 @@ export default function Constructor() {
 
         <TabsContent value="founders" className="mt-4">
           <FoundersTab />
+        </TabsContent>
+
+        <TabsContent value="platform" className="mt-4">
+          <PlatformTab />
         </TabsContent>
       </Tabs>
     </div>

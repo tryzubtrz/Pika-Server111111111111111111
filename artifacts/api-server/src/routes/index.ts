@@ -26,6 +26,7 @@ import paymentProvidersRouter from "./paymentProviders";
 import giftsRouter from "./gifts";
 import foundersRouter from "./founders";
 import productUnitsRouter from "./productUnits";
+import platformSettingsRouter from "./platformSettings";
 
 const router: IRouter = Router();
 
@@ -56,5 +57,6 @@ router.use(paymentProvidersRouter);
 router.use(giftsRouter);
 router.use(foundersRouter);
 router.use(productUnitsRouter);
+router.use(platformSettingsRouter);
 
 export default router;

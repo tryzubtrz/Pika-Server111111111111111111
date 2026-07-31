@@ -98,6 +98,8 @@ import type {
   Placement,
   PlacementInput,
   PlacementUpdateInput,
+  PlatformInfo,
+  PlatformSettings,
   Product,
   ProductInput,
   ProductUnit,
@@ -132,6 +134,8 @@ import type {
   SuccessResponse,
   SupportRequest,
   TelegramLoginInput,
+  TelegramWebLogin200,
+  TelegramWebLoginBody,
   TonAddressInput,
   TonAddressResponse,
   TransferSuperFounder200,
@@ -139,8 +143,14 @@ import type {
   TronAddressInput,
   TronAddressResponse,
   UpdateAdminAccountInput,
+  UpdateAppSettings200,
+  UpdateAppSettingsBody,
+  UpdateBotSettings200,
+  UpdateBotSettingsBody,
   UpdateDeliveryRequestInput,
   UpdateMyNotifications200,
+  UpdateOwnerSettings200,
+  UpdateOwnerSettingsBody,
   UpdateProductUnitInput,
   UpdateSupportRequestInput,
   UploadUrlRequest,
@@ -10878,6 +10888,440 @@ export const useTransferSuperFounder = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getTransferSuperFounderMutationOptions(options));
+    }
+
+export const getGetPlatformSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/platform-settings`
+}
+
+/**
+ * @summary Get platform settings (bot token masked, owner ID, app info)
+ */
+export const getPlatformSettings = async ( options?: RequestInit): Promise<PlatformSettings> => {
+
+  return customFetch<PlatformSettings>(getGetPlatformSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlatformSettingsQueryKey = () => {
+    return [
+    `/api/admin/platform-settings`
+    ] as const;
+    }
+
+
+export const getGetPlatformSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getPlatformSettings>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlatformSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformSettings>>> = ({ signal }) => getPlatformSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlatformSettings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPlatformSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getPlatformSettings>>>
+export type GetPlatformSettingsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get platform settings (bot token masked, owner ID, app info)
+ */
+
+export function useGetPlatformSettings<TData = Awaited<ReturnType<typeof getPlatformSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPlatformSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateBotSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/platform-settings/bot`
+}
+
+/**
+ * @summary Update Telegram bot token and/or username
+ */
+export const updateBotSettings = async (updateBotSettingsBody: UpdateBotSettingsBody, options?: RequestInit): Promise<UpdateBotSettings200> => {
+
+  return customFetch<UpdateBotSettings200>(getUpdateBotSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateBotSettingsBody)
+  }
+);}
+
+
+
+
+export const getUpdateBotSettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBotSettings>>, TError,{data: BodyType<UpdateBotSettingsBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateBotSettings>>, TError,{data: BodyType<UpdateBotSettingsBody>}, TContext> => {
+
+const mutationKey = ['updateBotSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateBotSettings>>, {data: BodyType<UpdateBotSettingsBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateBotSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateBotSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateBotSettings>>>
+    export type UpdateBotSettingsMutationBody = BodyType<UpdateBotSettingsBody>
+    export type UpdateBotSettingsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update Telegram bot token and/or username
+ */
+export const useUpdateBotSettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBotSettings>>, TError,{data: BodyType<UpdateBotSettingsBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateBotSettings>>,
+        TError,
+        {data: BodyType<UpdateBotSettingsBody>},
+        TContext
+      > => {
+      return useMutation(getUpdateBotSettingsMutationOptions(options));
+    }
+
+export const getUpdateOwnerSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/platform-settings/owner`
+}
+
+/**
+ * @summary Update owner Telegram ID
+ */
+export const updateOwnerSettings = async (updateOwnerSettingsBody: UpdateOwnerSettingsBody, options?: RequestInit): Promise<UpdateOwnerSettings200> => {
+
+  return customFetch<UpdateOwnerSettings200>(getUpdateOwnerSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateOwnerSettingsBody)
+  }
+);}
+
+
+
+
+export const getUpdateOwnerSettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateOwnerSettings>>, TError,{data: BodyType<UpdateOwnerSettingsBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateOwnerSettings>>, TError,{data: BodyType<UpdateOwnerSettingsBody>}, TContext> => {
+
+const mutationKey = ['updateOwnerSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateOwnerSettings>>, {data: BodyType<UpdateOwnerSettingsBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateOwnerSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateOwnerSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateOwnerSettings>>>
+    export type UpdateOwnerSettingsMutationBody = BodyType<UpdateOwnerSettingsBody>
+    export type UpdateOwnerSettingsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update owner Telegram ID
+ */
+export const useUpdateOwnerSettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateOwnerSettings>>, TError,{data: BodyType<UpdateOwnerSettingsBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateOwnerSettings>>,
+        TError,
+        {data: BodyType<UpdateOwnerSettingsBody>},
+        TContext
+      > => {
+      return useMutation(getUpdateOwnerSettingsMutationOptions(options));
+    }
+
+export const getUpdateAppSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/platform-settings/app`
+}
+
+/**
+ * @summary Update app name, tagline, theme color
+ */
+export const updateAppSettings = async (updateAppSettingsBody: UpdateAppSettingsBody, options?: RequestInit): Promise<UpdateAppSettings200> => {
+
+  return customFetch<UpdateAppSettings200>(getUpdateAppSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateAppSettingsBody)
+  }
+);}
+
+
+
+
+export const getUpdateAppSettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAppSettings>>, TError,{data: BodyType<UpdateAppSettingsBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAppSettings>>, TError,{data: BodyType<UpdateAppSettingsBody>}, TContext> => {
+
+const mutationKey = ['updateAppSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAppSettings>>, {data: BodyType<UpdateAppSettingsBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAppSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAppSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAppSettings>>>
+    export type UpdateAppSettingsMutationBody = BodyType<UpdateAppSettingsBody>
+    export type UpdateAppSettingsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update app name, tagline, theme color
+ */
+export const useUpdateAppSettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAppSettings>>, TError,{data: BodyType<UpdateAppSettingsBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAppSettings>>,
+        TError,
+        {data: BodyType<UpdateAppSettingsBody>},
+        TContext
+      > => {
+      return useMutation(getUpdateAppSettingsMutationOptions(options));
+    }
+
+export const getGetPlatformInfoUrl = () => {
+
+
+
+
+  return `/api/platform-info`
+}
+
+/**
+ * @summary Public platform info (name, tagline, bot username)
+ */
+export const getPlatformInfo = async ( options?: RequestInit): Promise<PlatformInfo> => {
+
+  return customFetch<PlatformInfo>(getGetPlatformInfoUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlatformInfoQueryKey = () => {
+    return [
+    `/api/platform-info`
+    ] as const;
+    }
+
+
+export const getGetPlatformInfoQueryOptions = <TData = Awaited<ReturnType<typeof getPlatformInfo>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformInfo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlatformInfoQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformInfo>>> = ({ signal }) => getPlatformInfo({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlatformInfo>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPlatformInfoQueryResult = NonNullable<Awaited<ReturnType<typeof getPlatformInfo>>>
+export type GetPlatformInfoQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Public platform info (name, tagline, bot username)
+ */
+
+export function useGetPlatformInfo<TData = Awaited<ReturnType<typeof getPlatformInfo>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformInfo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPlatformInfoQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getTelegramWebLoginUrl = () => {
+
+
+
+
+  return `/api/auth/telegram-web`
+}
+
+/**
+ * @summary Login via Telegram Login Widget (web, not Mini App)
+ */
+export const telegramWebLogin = async (telegramWebLoginBody: TelegramWebLoginBody, options?: RequestInit): Promise<TelegramWebLogin200> => {
+
+  return customFetch<TelegramWebLogin200>(getTelegramWebLoginUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(telegramWebLoginBody)
+  }
+);}
+
+
+
+
+export const getTelegramWebLoginMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof telegramWebLogin>>, TError,{data: BodyType<TelegramWebLoginBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof telegramWebLogin>>, TError,{data: BodyType<TelegramWebLoginBody>}, TContext> => {
+
+const mutationKey = ['telegramWebLogin'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof telegramWebLogin>>, {data: BodyType<TelegramWebLoginBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  telegramWebLogin(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TelegramWebLoginMutationResult = NonNullable<Awaited<ReturnType<typeof telegramWebLogin>>>
+    export type TelegramWebLoginMutationBody = BodyType<TelegramWebLoginBody>
+    export type TelegramWebLoginMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Login via Telegram Login Widget (web, not Mini App)
+ */
+export const useTelegramWebLogin = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof telegramWebLogin>>, TError,{data: BodyType<TelegramWebLoginBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof telegramWebLogin>>,
+        TError,
+        {data: BodyType<TelegramWebLoginBody>},
+        TContext
+      > => {
+      return useMutation(getTelegramWebLoginMutationOptions(options));
     }
 
 export const getListProductUnitsUrl = (id: number,) => {

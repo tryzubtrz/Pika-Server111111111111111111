@@ -21,7 +21,7 @@ import {
 import { db, usersTable, adminsTable, emailUsersTable } from "@workspace/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { verifyTempPassword, generatePasswordForOwner } from "../lib/adminPassword";
-import { OWNER_TELEGRAM_ID, sendMessage } from "../lib/telegramApi";
+import { OWNER_TELEGRAM_ID, sendMessage, getBotToken, getOwnerTelegramId, verifyTelegramLoginWidget } from "../lib/telegramApi";
 import { verifySubAdminLogin, requestOtp, verifyOtp, isOtpEligible } from "../lib/subAdminLogin";
 import { getOrCreateReferralCode, resolveReferrer } from "../lib/referrals";
 import {
@@ -320,7 +320,7 @@ router.post("/auth/telegram", async (req, res): Promise<void> => {
   }
 
   const { initData } = TelegramLoginBody.parse(req.body);
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = await getBotToken();
 
   if (!botToken) {
     res.status(500).json(TelegramLoginResponse.parse({ authenticated: false }));
@@ -474,7 +474,8 @@ router.get("/auth/me", async (req, res): Promise<void> => {
   const [dbUser] = await db.select().from(usersTable).where(eq(usersTable.telegramId, user.id));
 
   // Admin UI gate: the owner or any active admins-table row for this Telegram ID.
-  const isOwner = String(user.id) === OWNER_TELEGRAM_ID;
+  const ownerTelegramId = await getOwnerTelegramId();
+  const isOwner = String(user.id) === ownerTelegramId;
   let isAdmin = isOwner;
   if (!isAdmin) {
     const [adminRow] = await db
@@ -766,10 +767,92 @@ router.patch("/settings/auth-mode", async (req, res): Promise<void> => {
   res.json({ authMode });
 });
 
+// ---------------------------------------------------------------------------
+// Telegram Login Widget (web OAuth — for users opening the app in a browser)
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /auth/telegram-web
+ * Accepts data returned by the Telegram Login Widget (not Mini App initData).
+ * Verifies HMAC-SHA256 signature, upserts user, sets session cookie.
+ */
+router.post("/auth/telegram-web", async (req, res): Promise<void> => {
+  const authMode = await getAuthMode();
+  if (authMode === "email_only") {
+    res.status(403).json({ code: "auth_mode", error: "Telegram auth is disabled." });
+    return;
+  }
+
+  const data = req.body as Record<string, string>;
+  if (!data || typeof data !== "object" || !data.id || !data.hash) {
+    res.status(400).json({ error: "Invalid Telegram login data" });
+    return;
+  }
+
+  const valid = await verifyTelegramLoginWidget(data);
+  if (!valid) {
+    res.status(401).json({ error: "Invalid or expired Telegram login data" });
+    return;
+  }
+
+  const telegramId = parseInt(data.id, 10);
+  const now = new Date();
+
+  const [dbUser] = await db
+    .insert(usersTable)
+    .values({
+      telegramId,
+      username: data.username ?? null,
+      firstName: data.first_name ?? null,
+      lastName: data.last_name ?? null,
+      photoUrl: data.photo_url ?? null,
+      lastSeenAt: now,
+    })
+    .onConflictDoUpdate({
+      target: usersTable.telegramId,
+      set: {
+        username: data.username ?? null,
+        firstName: data.first_name ?? null,
+        lastName: data.last_name ?? null,
+        photoUrl: data.photo_url ?? null,
+        lastSeenAt: now,
+      },
+    })
+    .returning();
+
+  if (dbUser?.isBanned) {
+    res.status(403).json({ error: "Account suspended" });
+    return;
+  }
+
+  await getOrCreateReferralCode(telegramId);
+
+  // Reuse the same session cookie format as Mini App auth
+  const sessionPayload = JSON.stringify({ id: telegramId, ts: Date.now() });
+  res.cookie(USER_SESSION_COOKIE, sessionPayload, {
+    httpOnly: true,
+    signed: true,
+    sameSite: "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+
+  res.json({
+    authenticated: true,
+    user: {
+      telegramId,
+      username: data.username ?? null,
+      firstName: data.first_name ?? null,
+      lastName: data.last_name ?? null,
+      photoUrl: data.photo_url ?? null,
+    },
+  });
+});
+
 /** Generate a one-time admin password (owner only). Returns the plaintext OTP. */
 router.post("/auth/owner/generate-password", requireTelegramUser, async (req, res): Promise<void> => {
   const user = getTelegramUserFromRequest(req);
-  if (!user || String(user.id) !== OWNER_TELEGRAM_ID) {
+  const ownerIdForPassword = await getOwnerTelegramId();
+  if (!user || String(user.id) !== ownerIdForPassword) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }

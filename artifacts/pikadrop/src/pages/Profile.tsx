@@ -25,6 +25,8 @@ import {
   Lock,
   TrendingUp,
   Calendar,
+  Download,
+  Smartphone,
 } from "lucide-react";
 import {
   useListMyPurchases,
@@ -45,6 +47,7 @@ import { formatPrice } from "../lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { useInstallPrompt } from "@/hooks/useInstallPrompt";
 
 const LANGUAGES = [
   { code: "en", flag: "🇬🇧", name: "EN" },
@@ -678,6 +681,7 @@ export default function Profile() {
   const { t, language, setLanguage } = useI18n();
   const { user } = useTelegramAuthContext();
   const { toast } = useToast();
+  const { canInstall, isInstalled, prompt } = useInstallPrompt();
 
   const { data: wallet } = useGetMyWallet();
   const { data: purchases, isLoading: purchasesLoading } = useListMyPurchases();
@@ -689,6 +693,12 @@ export default function Profile() {
 
   const balance = wallet?.balanceUsd ?? 0;
   const recentPurchases = (purchases ?? []).slice(0, 3);
+
+  const isTelegramWebApp = !!(
+    typeof window !== "undefined" &&
+    window.Telegram?.WebApp?.initData &&
+    window.Telegram.WebApp.initData.length > 0
+  );
 
   const handleNotifToggle = () => {
     const next = !notifEnabled;
@@ -702,6 +712,11 @@ export default function Profile() {
         },
       },
     );
+  };
+
+  const handleInstall = async () => {
+    await prompt();
+    toast({ description: "Застосунок встановлюється..." });
   };
 
   return (
@@ -737,6 +752,39 @@ export default function Profile() {
             <p className="text-[11px] text-muted-foreground font-mono mt-0.5">
               ID: {user.telegramId}
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* Install App */}
+      {(canInstall || !isTelegramWebApp) && !isInstalled && (
+        <div className="rounded-2xl bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20 p-4 space-y-2">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl bg-primary/20 flex items-center justify-center shrink-0">
+              <Smartphone className="w-6 h-6 text-primary" />
+            </div>
+            <div className="flex-1">
+              <p className="font-bold text-sm">📱 Встановити PikaDrop</p>
+              <p className="text-xs text-muted-foreground">
+                Додайте застосунок на головний екран для швидкого доступу
+              </p>
+            </div>
+          </div>
+          {canInstall && (
+            <Button onClick={handleInstall} className="w-full gap-2" size="sm">
+              <Download className="w-4 h-4" />
+              Встановити
+            </Button>
+          )}
+        </div>
+      )}
+
+      {isInstalled && (
+        <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-4 flex items-center gap-3">
+          <CheckCircle className="w-6 h-6 text-emerald-400 shrink-0" />
+          <div>
+            <p className="font-bold text-sm text-emerald-400">✓ Додаток встановлено</p>
+            <p className="text-xs text-muted-foreground">PikaDrop доступний з головного екрану</p>
           </div>
         </div>
       )}
