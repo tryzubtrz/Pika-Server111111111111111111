@@ -1635,6 +1635,64 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /me/change-email:
+    post:
+      operationId: changeMyEmail
+      tags: [me]
+      summary: Request an email address change — sends a verification code to the new address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeEmailInput"
+      responses:
+        "200":
+          description: Verification code sent to the new address
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent:
+                    type: boolean
+                required: [sent]
+        "400":
+          description: Same email, email already taken, or rate-limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /me/confirm-email-change:
+    post:
+      operationId: confirmMyEmailChange
+      tags: [me]
+      summary: Confirm the email address change with the 6-digit code sent to the new address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmEmailChangeInput"
+      responses:
+        "200":
+          description: Email address updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  newEmail:
+                    type: string
+                required: [newEmail]
+        "400":
+          description: Wrong or expired code, no pending change, or new email already taken
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /me/relink-telegram:
     post:
       operationId: relinkMyTelegram
@@ -3325,6 +3383,28 @@ components:
           minLength: 8
           description: New password (minimum 8 characters)
       required: [newPassword]
+
+    ChangeEmailInput:
+      type: object
+      properties:
+        newEmail:
+          type: string
+          format: email
+          description: The new email address to switch to
+        password:
+          type: string
+          description: Current account password (required to authorise the change)
+      required: [newEmail, password]
+
+    ConfirmEmailChangeInput:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+          description: The 6-digit verification code sent to the new address
+      required: [code]
 
     RelinkTelegramInput:
       type: object

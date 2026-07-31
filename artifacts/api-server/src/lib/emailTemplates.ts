@@ -97,6 +97,49 @@ export function verificationCodeEmail(opts: {
 }
 
 /**
+ * Email-change verification code email.
+ * Sent to the *new* address; same style as the registration code.
+ */
+export function emailChangeEmail(opts: {
+  appName: string;
+  code: string;
+  newEmail: string;
+  expiresMinutes?: number;
+}): string {
+  const { appName, code, newEmail, expiresMinutes = 10 } = opts;
+
+  const body = `
+    <h1 style="margin:0 0 8px;font-size:22px;font-weight:800;color:#f5f5f5;letter-spacing:-0.5px;">
+      Confirm your new email
+    </h1>
+    <p style="margin:0 0 28px;font-size:14px;color:#888;line-height:1.6;">
+      You requested to change your ${appName} email address to
+      <strong style="color:#ccc;">${newEmail}</strong>.
+      Enter the code below to confirm. It expires in
+      <strong style="color:#ccc;">${expiresMinutes} minutes</strong>.
+      Your old address remains active until you confirm.
+    </p>
+
+    <!-- Big code block -->
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:28px;">
+      <tr>
+        <td align="center" style="background:#0d0d0d;border:1px solid rgba(245,158,11,0.3);border-radius:16px;padding:28px 16px;">
+          <span style="font-size:52px;font-weight:900;letter-spacing:12px;color:${PRIMARY};font-family:'Courier New',Courier,monospace;">
+            ${code}
+          </span>
+        </td>
+      </tr>
+    </table>
+
+    <p style="margin:0;font-size:12px;color:#555;line-height:1.6;">
+      If you did not request this change, you can safely ignore this email — your current address will stay unchanged.
+    </p>
+  `;
+
+  return shell(appName, body);
+}
+
+/**
  * Password-reset email.
  * Shows a clear CTA button linking to the reset URL.
  */

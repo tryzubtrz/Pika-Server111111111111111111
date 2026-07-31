@@ -5,6 +5,7 @@ import {
   requireTelegramUser,
   getTelegramUserFromRequest,
   getEmailUserFromRequest,
+  setEmailSession,
   type TelegramUserData,
   type EmailSessionData,
 } from "../middlewares/telegramAuth";
@@ -18,7 +19,7 @@ import { getUserPurchases } from "../lib/purchases";
 import { getReceivingAddress } from "../lib/tonPayments";
 import { getTronReceivingAddress } from "../lib/tronPayments";
 import { getBalance, listWalletTransactions } from "../lib/wallet";
-import { changeEmailUserPassword } from "../lib/emailAuth";
+import { changeEmailUserPassword, startEmailChange, confirmEmailChange, verifyPassword } from "../lib/emailAuth";
 import {
   db,
   usersTable,
@@ -38,6 +39,8 @@ import { eq, count, and, sql, desc } from "drizzle-orm";
 
 import { getOrCreateConversation } from "./conversations";
 import { BOT_LANGS } from "../lib/botI18n";
+import { sendEmail } from "../lib/sendEmail";
+import { emailChangeEmail } from "../lib/emailTemplates";
 
 /** Accept either Telegram or email session; 401 if neither is present. */
 function requireAnyUser(req: Request, res: Response, next: NextFunction): void {
@@ -418,6 +421,125 @@ router.post("/me/change-password", requireAnyUser, async (req, res): Promise<voi
     .where(eq(usersTable.telegramId, user.id));
 
   res.json({ success: true });
+});
+
+/**
+ * POST /me/change-email
+ * Start an email-address change for the authenticated email user.
+ * Sends a 6-digit verification code to the *new* address.
+ * Requires the current password to authorise the request.
+ */
+router.post("/me/change-email", requireAnyUser, async (req, res): Promise<void> => {
+  const emailUser = getEmailUserFromRequest(req);
+  if (!emailUser) {
+    res.status(403).json({ error: "Only email accounts can change their email address", code: "email_only" });
+    return;
+  }
+
+  const { newEmail, password } = req.body as { newEmail?: unknown; password?: unknown };
+
+  if (typeof newEmail !== "string" || !newEmail.trim()) {
+    res.status(400).json({ error: "newEmail is required", code: "invalid_email" });
+    return;
+  }
+
+  if (typeof password !== "string" || !password) {
+    res.status(400).json({ error: "password is required", code: "password_required" });
+    return;
+  }
+
+  // Verify current password before initiating the change.
+  const [userRow] = await db
+    .select({ passwordHash: emailUsersTable.passwordHash })
+    .from(emailUsersTable)
+    .where(eq(emailUsersTable.id, emailUser.id))
+    .limit(1);
+
+  if (!userRow?.passwordHash || !(await verifyPassword(password, userRow.passwordHash))) {
+    res.status(400).json({ error: "Current password is incorrect", code: "wrong_password" });
+    return;
+  }
+
+  const result = await startEmailChange(emailUser.id, newEmail.trim());
+
+  if (result.status === "same_email") {
+    res.status(400).json({ error: "This is already your current email address", code: "same_email" });
+    return;
+  }
+  if (result.status === "email_taken") {
+    res.status(400).json({ error: "This email address is already in use", code: "email_taken" });
+    return;
+  }
+  if (result.status === "rate_limited") {
+    res.status(429).json({ error: `Too many requests. Retry in ${result.retryAfterSeconds} seconds.`, code: "rate_limited", retryAfterSeconds: result.retryAfterSeconds });
+    return;
+  }
+
+  const appName = process.env.APP_NAME ?? "PikaDrop";
+  const sent = await sendEmail(
+    newEmail.trim(),
+    `${appName} — Confirm your new email address`,
+    emailChangeEmail({ appName, code: result.plainCode, newEmail: newEmail.trim(), expiresMinutes: 10 }),
+  );
+
+  // In production, a failed send is a hard error — the user cannot proceed
+  // without the code. In dev/non-production without a mail provider, return
+  // the code in the response so the flow remains testable.
+  const isProduction = process.env.NODE_ENV === "production" || !!process.env.REPLIT_DEPLOYMENT;
+  if (!sent && isProduction) {
+    res.status(502).json({ error: "Failed to send verification email. Please try again later.", code: "email_send_failed" });
+    return;
+  }
+
+  res.json({ sent, codeForDev: (sent || isProduction) ? undefined : result.plainCode });
+});
+
+/**
+ * POST /me/confirm-email-change
+ * Confirm the email-address change with the 6-digit code sent to the new address.
+ * On success the email column is updated and the session cookie is refreshed.
+ */
+router.post("/me/confirm-email-change", requireAnyUser, async (req, res): Promise<void> => {
+  const emailUser = getEmailUserFromRequest(req);
+  if (!emailUser) {
+    res.status(403).json({ error: "Only email accounts can change their email address", code: "email_only" });
+    return;
+  }
+
+  const { code } = req.body as { code?: unknown };
+
+  if (typeof code !== "string" || code.trim().length !== 6) {
+    res.status(400).json({ error: "A 6-digit verification code is required", code: "invalid_code" });
+    return;
+  }
+
+  const result = await confirmEmailChange(emailUser.id, code.trim());
+
+  if (result.status === "not_found") {
+    res.status(404).json({ error: "User not found", code: "not_found" });
+    return;
+  }
+  if (result.status === "no_pending") {
+    res.status(400).json({ error: "No pending email change. Please start the process again.", code: "no_pending" });
+    return;
+  }
+  if (result.status === "expired") {
+    res.status(400).json({ error: "Verification code has expired. Please start the process again.", code: "expired" });
+    return;
+  }
+  if (result.status === "wrong_code") {
+    res.status(400).json({ error: "Incorrect verification code", code: "wrong_code" });
+    return;
+  }
+  if (result.status === "email_taken") {
+    res.status(400).json({ error: "This email address is already in use", code: "email_taken" });
+    return;
+  }
+
+  // Refresh the session cookie with the new email address.
+  setEmailSession(res, { id: emailUser.id, email: result.newEmail });
+
+  res.json({ newEmail: result.newEmail });
 });
 
 /**

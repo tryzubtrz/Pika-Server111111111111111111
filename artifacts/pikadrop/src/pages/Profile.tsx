@@ -40,6 +40,8 @@ import {
   useListMyGifts,
   useAcknowledgeGift,
   getListMyGiftsQueryKey,
+  useChangeMyEmail,
+  useConfirmMyEmailChange,
   type Purchase,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -314,8 +316,13 @@ function WorkWithUsSection() {
 function SecuritySection() {
   const { t } = useI18n();
   const { toast } = useToast();
+  const { user } = useTelegramAuthContext();
   const changePassword = useChangeMyPassword();
   const relinkTelegram = useRelinkMyTelegram();
+  const changeEmail = useChangeMyEmail();
+  const confirmEmailChange = useConfirmMyEmailChange();
+
+  const isEmailUser = user?.authType === "email";
 
   const [expanded, setExpanded] = useState(false);
 
@@ -324,10 +331,75 @@ function SecuritySection() {
   const [confirmPw, setConfirmPw] = useState("");
   const [pwError, setPwError] = useState("");
 
+  // Change-email state
+  const [emailChangePw, setEmailChangePw] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [emailChangeError, setEmailChangeError] = useState("");
+  const [emailChangeStep, setEmailChangeStep] = useState<"form" | "code">("form");
+  const [emailCode, setEmailCode] = useState("");
+
   const [relinkId, setRelinkId] = useState("");
   const [relinkPw, setRelinkPw] = useState("");
   const [relinkError, setRelinkError] = useState("");
   const [relinkConfirm, setRelinkConfirm] = useState(false);
+
+  const handleRequestEmailChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    setEmailChangeError("");
+
+    if (!newEmail.trim() || !newEmail.includes("@")) {
+      setEmailChangeError(t("security.newEmailLabel") + " is required");
+      return;
+    }
+    if (!emailChangePw) {
+      setEmailChangeError(t("security.emailChangeWrongPassword"));
+      return;
+    }
+
+    changeEmail.mutate(
+      { data: { newEmail: newEmail.trim(), password: emailChangePw } },
+      {
+        onSuccess: () => {
+          setEmailChangeStep("code");
+          toast({ description: t("security.emailChangeSent") });
+        },
+        onError: (err: unknown) => {
+          const code = (err as { data?: { code?: string } })?.data?.code;
+          if (code === "same_email") setEmailChangeError(t("security.emailChangeSameEmail"));
+          else if (code === "email_taken") setEmailChangeError(t("security.emailChangeTaken"));
+          else if (code === "wrong_password") setEmailChangeError(t("security.emailChangeWrongPassword"));
+          else if (code === "rate_limited") setEmailChangeError(t("email.rateLimited").replace("{n}", "10"));
+          else setEmailChangeError(t("security.emailChangeError"));
+        },
+      },
+    );
+  };
+
+  const handleConfirmEmailChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    setEmailChangeError("");
+
+    confirmEmailChange.mutate(
+      { data: { code: emailCode.trim() } },
+      {
+        onSuccess: () => {
+          toast({ description: t("security.emailChangeSuccess") });
+          setEmailChangeStep("form");
+          setNewEmail("");
+          setEmailChangePw("");
+          setEmailCode("");
+        },
+        onError: (err: unknown) => {
+          const code = (err as { data?: { code?: string } })?.data?.code;
+          if (code === "wrong_code") setEmailChangeError(t("security.emailChangeWrongCode"));
+          else if (code === "expired") setEmailChangeError(t("security.emailChangeExpired"));
+          else if (code === "no_pending") setEmailChangeError(t("security.emailChangeNoPending"));
+          else if (code === "email_taken") setEmailChangeError(t("security.emailChangeTaken"));
+          else setEmailChangeError(t("security.emailChangeError"));
+        },
+      },
+    );
+  };
 
   const handleChangePassword = (e: React.FormEvent) => {
     e.preventDefault();
@@ -449,6 +521,82 @@ function SecuritySection() {
               </Button>
             </form>
           </div>
+
+          {/* Change email — email users only */}
+          {isEmailUser && (
+            <div className="p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                <KeyRound className="w-3.5 h-3.5" />
+                {t("security.changeEmail")}
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {t("security.changeEmailDescription")}
+              </p>
+
+              {emailChangeStep === "form" ? (
+                <form onSubmit={handleRequestEmailChange} className="space-y-2">
+                  <Input
+                    type="email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    placeholder={t("security.newEmailPlaceholder")}
+                    className="text-sm h-9"
+                    autoComplete="email"
+                  />
+                  <PasswordInput
+                    value={emailChangePw}
+                    onChange={setEmailChangePw}
+                    placeholder={t("security.currentPassword")}
+                  />
+                  {emailChangeError && (
+                    <p className="text-xs text-destructive">{emailChangeError}</p>
+                  )}
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="w-full"
+                    disabled={changeEmail.isPending || !newEmail.trim() || !emailChangePw}
+                  >
+                    {t("security.sendEmailCode")}
+                  </Button>
+                </form>
+              ) : (
+                <form onSubmit={handleConfirmEmailChange} className="space-y-2">
+                  <p className="text-xs text-emerald-400 font-medium border border-emerald-400/30 rounded-lg px-3 py-2 bg-emerald-400/5">
+                    ✉️ {t("security.emailChangeSent")}
+                  </p>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    value={emailCode}
+                    onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder={t("security.emailCodePlaceholder")}
+                    className="text-sm h-9 font-mono tracking-widest text-center"
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                  />
+                  {emailChangeError && (
+                    <p className="text-xs text-destructive">{emailChangeError}</p>
+                  )}
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="w-full"
+                    disabled={confirmEmailChange.isPending || emailCode.length !== 6}
+                  >
+                    {t("security.confirmEmailChange")}
+                  </Button>
+                  <button
+                    type="button"
+                    className="w-full text-xs text-muted-foreground hover:text-foreground py-1"
+                    onClick={() => { setEmailChangeStep("form"); setEmailChangeError(""); setEmailCode(""); }}
+                  >
+                    ← {t("email.backToEmail")}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
 
           {/* Relink Telegram */}
           <div className="p-4 space-y-3">

@@ -348,6 +348,141 @@ export async function changeEmailUserPassword(
 }
 
 // ---------------------------------------------------------------------------
+// Email change (authenticated)
+// ---------------------------------------------------------------------------
+
+const EMAIL_CHANGE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+export type StartEmailChangeResult =
+  | { status: "ok"; plainCode: string }
+  | { status: "same_email" }
+  | { status: "email_taken" }
+  | { status: "rate_limited"; retryAfterSeconds: number };
+
+/**
+ * Begin an email-address change for an already-authenticated email user.
+ * - Rejects if `newEmail` is the same as the current one.
+ * - Rejects if `newEmail` is already registered by a verified account.
+ * - Stores a hashed 6-digit code against `pendingEmail` / `emailChangeCode` / `emailChangeExpiry`.
+ * - Returns the plaintext code so the caller can send it to the new address.
+ */
+export async function startEmailChange(
+  emailUserId: number,
+  newEmail: string,
+): Promise<StartEmailChangeResult> {
+  const normalised = newEmail.toLowerCase().trim();
+
+  const retryAfter = checkRegistrationRateLimit(normalised);
+  if (retryAfter !== null) {
+    return { status: "rate_limited", retryAfterSeconds: retryAfter };
+  }
+
+  // Load the current user row.
+  const [user] = await db
+    .select({ id: emailUsersTable.id, email: emailUsersTable.email })
+    .from(emailUsersTable)
+    .where(and(eq(emailUsersTable.id, emailUserId), isNotNull(emailUsersTable.emailVerifiedAt)))
+    .limit(1);
+
+  if (!user) return { status: "rate_limited", retryAfterSeconds: 60 }; // user not found / not verified
+
+  if (user.email === normalised) return { status: "same_email" };
+
+  // Check whether the target email is already used by ANY row (verified or not).
+  // The `email` column has a unique constraint across all rows, so an unverified
+  // pending-registration row would cause a DB constraint error if we tried to
+  // assign it. Return a deterministic `email_taken` instead.
+  const [conflict] = await db
+    .select({ id: emailUsersTable.id })
+    .from(emailUsersTable)
+    .where(eq(emailUsersTable.email, normalised))
+    .limit(1);
+
+  if (conflict) return { status: "email_taken" };
+
+  const plainCode = generateSixDigitCode();
+  const hashedCode = sha256(plainCode);
+  const expiry = new Date(Date.now() + EMAIL_CHANGE_TTL_MS);
+
+  await db.update(emailUsersTable)
+    .set({ pendingEmail: normalised, emailChangeCode: hashedCode, emailChangeExpiry: expiry })
+    .where(eq(emailUsersTable.id, emailUserId));
+
+  return { status: "ok", plainCode };
+}
+
+export type ConfirmEmailChangeResult =
+  | { status: "ok"; newEmail: string }
+  | { status: "not_found" }
+  | { status: "no_pending" }
+  | { status: "expired" }
+  | { status: "wrong_code" }
+  | { status: "email_taken" };
+
+/**
+ * Confirm the email change by verifying the code sent to the new address.
+ * On success the `email` column is updated to `pendingEmail` and the pending
+ * fields are cleared. Returns the new email so the caller can refresh the session.
+ */
+export async function confirmEmailChange(
+  emailUserId: number,
+  code: string,
+): Promise<ConfirmEmailChangeResult> {
+  const [user] = await db
+    .select({
+      id: emailUsersTable.id,
+      pendingEmail: emailUsersTable.pendingEmail,
+      emailChangeCode: emailUsersTable.emailChangeCode,
+      emailChangeExpiry: emailUsersTable.emailChangeExpiry,
+    })
+    .from(emailUsersTable)
+    .where(and(eq(emailUsersTable.id, emailUserId), isNotNull(emailUsersTable.emailVerifiedAt)))
+    .limit(1);
+
+  if (!user) return { status: "not_found" };
+  if (!user.pendingEmail || !user.emailChangeCode || !user.emailChangeExpiry) {
+    return { status: "no_pending" };
+  }
+  if (user.emailChangeExpiry.getTime() < Date.now()) return { status: "expired" };
+
+  if (!crypto.timingSafeEqual(Buffer.from(sha256(code)), Buffer.from(user.emailChangeCode))) {
+    return { status: "wrong_code" };
+  }
+
+  // Guard against a race where ANY row (verified or unverified) grabbed the
+  // target email between startEmailChange and confirmEmailChange.
+  const [conflict] = await db
+    .select({ id: emailUsersTable.id })
+    .from(emailUsersTable)
+    .where(eq(emailUsersTable.email, user.pendingEmail))
+    .limit(1);
+
+  if (conflict && conflict.id !== emailUserId) return { status: "email_taken" };
+
+  try {
+    await db.update(emailUsersTable)
+      .set({
+        email: user.pendingEmail,
+        pendingEmail: null,
+        emailChangeCode: null,
+        emailChangeExpiry: null,
+      })
+      .where(eq(emailUsersTable.id, emailUserId));
+  } catch (err: unknown) {
+    // A DB unique-constraint violation means another row acquired the email
+    // address in the narrow window between the conflict check above and this
+    // write. Return email_taken rather than a 500.
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("unique") || msg.includes("duplicate")) {
+      return { status: "email_taken" };
+    }
+    throw err;
+  }
+
+  return { status: "ok", newEmail: user.pendingEmail };
+}
+
+// ---------------------------------------------------------------------------
 // Look up email user by ID (for session hydration)
 // ---------------------------------------------------------------------------
 

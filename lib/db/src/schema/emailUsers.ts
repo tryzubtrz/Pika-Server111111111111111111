@@ -26,6 +26,11 @@ export const emailUsersTable = pgTable("email_users", {
   /** SHA-256 hash of the random password-reset token included in the reset link. */
   passwordResetToken: text("password_reset_token"),
   passwordResetExpiry: timestamp("password_reset_expiry", { withTimezone: true }),
+  /** New email address waiting for verification (pending email change). */
+  pendingEmail: text("pending_email"),
+  /** SHA-256 hash of the 6-digit code sent to the new address during an email change. */
+  emailChangeCode: text("email_change_code"),
+  emailChangeExpiry: timestamp("email_change_expiry", { withTimezone: true }),
   isBanned: boolean("is_banned").notNull().default(false),
   bannedReason: text("banned_reason"),
   /** Internal USD wallet balance — mutated atomically via wallet lib. */

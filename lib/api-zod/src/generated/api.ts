@@ -1777,6 +1777,36 @@ export const ChangeMyPasswordResponse = zod.unknown()
 
 
 /**
+ * @summary Request an email address change — sends a verification code to the new address
+ */
+export const ChangeMyEmailBody = zod.object({
+  "newEmail": zod.string().email().describe('The new email address to switch to'),
+  "password": zod.string().describe('Current account password (required to authorise the change)')
+})
+
+export const ChangeMyEmailResponse = zod.object({
+  "sent": zod.boolean()
+})
+
+
+/**
+ * @summary Confirm the email address change with the 6-digit code sent to the new address
+ */
+export const confirmMyEmailChangeBodyCodeMin = 6;
+export const confirmMyEmailChangeBodyCodeMax = 6;
+
+
+
+export const ConfirmMyEmailChangeBody = zod.object({
+  "code": zod.string().min(confirmMyEmailChangeBodyCodeMin).max(confirmMyEmailChangeBodyCodeMax).describe('The 6-digit verification code sent to the new address')
+})
+
+export const ConfirmMyEmailChangeResponse = zod.object({
+  "newEmail": zod.string()
+})
+
+
+/**
  * @summary Reassign this account to a different Telegram ID (requires password)
  */
 export const RelinkMyTelegramBody = zod.object({

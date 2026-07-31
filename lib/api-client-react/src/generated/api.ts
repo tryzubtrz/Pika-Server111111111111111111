@@ -38,11 +38,15 @@ import type {
   BroadcastRequest,
   BroadcastResult,
   CaptchaChallenge,
+  ChangeEmailInput,
+  ChangeMyEmail200,
   ChangePasswordInput,
   ChatMessage,
   CheckAdminOtpEligible200,
   City,
   CityInput,
+  ConfirmEmailChangeInput,
+  ConfirmMyEmailChange200,
   ConstructorAdminPermissions,
   ConstructorAdminSummary,
   ConstructorModule,
@@ -6090,6 +6094,146 @@ export const useChangeMyPassword = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getChangeMyPasswordMutationOptions(options));
+    }
+
+export const getChangeMyEmailUrl = () => {
+
+
+
+
+  return `/api/me/change-email`
+}
+
+/**
+ * @summary Request an email address change — sends a verification code to the new address
+ */
+export const changeMyEmail = async (changeEmailInput: ChangeEmailInput, options?: RequestInit): Promise<ChangeMyEmail200> => {
+
+  return customFetch<ChangeMyEmail200>(getChangeMyEmailUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(changeEmailInput)
+  }
+);}
+
+
+
+
+export const getChangeMyEmailMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changeMyEmail>>, TError,{data: BodyType<ChangeEmailInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof changeMyEmail>>, TError,{data: BodyType<ChangeEmailInput>}, TContext> => {
+
+const mutationKey = ['changeMyEmail'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof changeMyEmail>>, {data: BodyType<ChangeEmailInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  changeMyEmail(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ChangeMyEmailMutationResult = NonNullable<Awaited<ReturnType<typeof changeMyEmail>>>
+    export type ChangeMyEmailMutationBody = BodyType<ChangeEmailInput>
+    export type ChangeMyEmailMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Request an email address change — sends a verification code to the new address
+ */
+export const useChangeMyEmail = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changeMyEmail>>, TError,{data: BodyType<ChangeEmailInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof changeMyEmail>>,
+        TError,
+        {data: BodyType<ChangeEmailInput>},
+        TContext
+      > => {
+      return useMutation(getChangeMyEmailMutationOptions(options));
+    }
+
+export const getConfirmMyEmailChangeUrl = () => {
+
+
+
+
+  return `/api/me/confirm-email-change`
+}
+
+/**
+ * @summary Confirm the email address change with the 6-digit code sent to the new address
+ */
+export const confirmMyEmailChange = async (confirmEmailChangeInput: ConfirmEmailChangeInput, options?: RequestInit): Promise<ConfirmMyEmailChange200> => {
+
+  return customFetch<ConfirmMyEmailChange200>(getConfirmMyEmailChangeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(confirmEmailChangeInput)
+  }
+);}
+
+
+
+
+export const getConfirmMyEmailChangeMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmMyEmailChange>>, TError,{data: BodyType<ConfirmEmailChangeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmMyEmailChange>>, TError,{data: BodyType<ConfirmEmailChangeInput>}, TContext> => {
+
+const mutationKey = ['confirmMyEmailChange'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmMyEmailChange>>, {data: BodyType<ConfirmEmailChangeInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  confirmMyEmailChange(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmMyEmailChangeMutationResult = NonNullable<Awaited<ReturnType<typeof confirmMyEmailChange>>>
+    export type ConfirmMyEmailChangeMutationBody = BodyType<ConfirmEmailChangeInput>
+    export type ConfirmMyEmailChangeMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Confirm the email address change with the 6-digit code sent to the new address
+ */
+export const useConfirmMyEmailChange = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmMyEmailChange>>, TError,{data: BodyType<ConfirmEmailChangeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof confirmMyEmailChange>>,
+        TError,
+        {data: BodyType<ConfirmEmailChangeInput>},
+        TContext
+      > => {
+      return useMutation(getConfirmMyEmailChangeMutationOptions(options));
     }
 
 export const getRelinkMyTelegramUrl = () => {

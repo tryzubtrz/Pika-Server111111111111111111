@@ -154,6 +154,22 @@ export interface ChangePasswordInput {
   newPassword: string;
 }
 
+export interface ChangeEmailInput {
+  /** The new email address to switch to */
+  newEmail: string;
+  /** Current account password (required to authorise the change) */
+  password: string;
+}
+
+export interface ConfirmEmailChangeInput {
+  /**
+     * The 6-digit verification code sent to the new address
+     * @minLength 6
+     * @maxLength 6
+     */
+  code: string;
+}
+
 export interface RelinkTelegramInput {
   /** The new Telegram user ID to associate with this account */
   newTelegramId: number;
@@ -1597,6 +1613,14 @@ export const ListProductsSort = {
 
 export type UpdateMyNotifications200 = {
   notificationsEnabled: boolean;
+};
+
+export type ChangeMyEmail200 = {
+  sent: boolean;
+};
+
+export type ConfirmMyEmailChange200 = {
+  newEmail: string;
 };
 
 export type ListMyMessagesParams = {
