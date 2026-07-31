@@ -39,8 +39,10 @@ import {
   useRequestUploadUrl,
   useListMyGifts,
   useAcknowledgeGift,
+  getListMyGiftsQueryKey,
   type Purchase,
 } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "../lib/i18n";
 import { useTelegramAuthContext } from "../lib/TelegramAuthContext";
 import { formatPrice } from "../lib/utils";
@@ -498,6 +500,7 @@ function SecuritySection() {
 function MyGiftsSection() {
   const { t } = useI18n();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { data: gifts, isLoading, refetch } = useListMyGifts();
   const acknowledge = useAcknowledgeGift();
 
@@ -516,6 +519,7 @@ function MyGiftsSection() {
       { id: giftId },
       {
         onSuccess: () => {
+          void queryClient.invalidateQueries({ queryKey: getListMyGiftsQueryKey() });
           refetch();
           toast({ description: "Подарунок відкрито!" });
         },
