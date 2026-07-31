@@ -34,6 +34,7 @@ import {
   getEmailUserById,
 } from "../lib/emailAuth";
 import { sendEmail } from "../lib/sendEmail";
+import { verificationCodeEmail, passwordResetEmail } from "../lib/emailTemplates";
 import { getAuthMode, setAuthMode } from "../lib/features";
 import { logger } from "../lib/logger";
 
@@ -547,7 +548,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   const sent = await sendEmail(
     email.trim(),
     `${appName} — Your verification code`,
-    `<p>Your verification code is: <strong style="font-size:2em">${result.plainCode}</strong></p><p>It expires in 10 minutes.</p>`,
+    verificationCodeEmail({ appName, code: result.plainCode, expiresMinutes: 10 }),
   );
 
   if (!sent) {
@@ -699,12 +700,11 @@ router.post("/auth/forgot-password", async (req, res): Promise<void> => {
     const basePath = process.env.BASE_PATH ?? "";
     const resetUrl = `${baseUrl}${basePath}/reset-password?token=${token}`;
 
+    const appName = process.env.APP_NAME ?? "PikaDrop";
     await sendEmail(
       email.trim(),
-      "Reset your password",
-      `<p>Click the link below to reset your password. It expires in 1 hour.</p>
-       <p><a href="${resetUrl}">${resetUrl}</a></p>
-       <p>If you didn't request this, you can safely ignore this email.</p>`,
+      `${appName} — Reset your password`,
+      passwordResetEmail({ appName, resetUrl, expiresHours: 1 }),
     ).catch((e) => logger.error({ err: e }, "Failed to send reset email"));
 
     // Note: token is not logged — it grants password-reset access.
