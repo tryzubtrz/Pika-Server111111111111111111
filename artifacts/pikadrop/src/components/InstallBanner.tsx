@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { X, Download, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
+import { useToast } from "@/hooks/use-toast";
 
 const DISMISS_KEY = "pwa_banner_dismissed";
 const DISMISS_DURATION = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -16,6 +17,7 @@ function isMobileBrowser(): boolean {
 
 export function InstallBanner() {
   const { canInstall, isInstalled, prompt } = useInstallPrompt();
+  const { toast } = useToast();
   const [visible, setVisible] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
 
@@ -41,9 +43,21 @@ export function InstallBanner() {
   const handleInstall = async () => {
     if (canInstall) {
       await prompt();
+      setVisible(false);
+      localStorage.setItem(DISMISS_KEY, Date.now().toString());
+    } else if (isIOS) {
+      toast({
+        title: "Встановлення на iPhone",
+        description: 'Натисніть кнопку "Поділитися" → "На екран «Початок»" у Safari.',
+        duration: 6000,
+      });
+    } else {
+      toast({
+        title: "Додати на головний екран",
+        description: 'Відкрийте меню браузера (⋮) → "Додати на головний екран" або "Встановити програму".',
+        duration: 6000,
+      });
     }
-    setVisible(false);
-    localStorage.setItem(DISMISS_KEY, Date.now().toString());
   };
 
   const handleDismiss = () => {
@@ -69,16 +83,14 @@ export function InstallBanner() {
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {!isIOS && (
-              <Button
-                onClick={handleInstall}
-                size="sm"
-                className="h-8 px-3 text-xs bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                <Download className="w-3 h-3 mr-1" />
-                Скачати
-              </Button>
-            )}
+            <Button
+              onClick={handleInstall}
+              size="sm"
+              className="h-8 px-3 text-xs bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              <Download className="w-3 h-3 mr-1" />
+              {isIOS ? "Як?" : "Скачати"}
+            </Button>
             <button
               onClick={handleDismiss}
               className="text-muted-foreground hover:text-foreground transition-colors p-1.5 rounded-lg hover:bg-muted"

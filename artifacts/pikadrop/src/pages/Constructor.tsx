@@ -270,9 +270,18 @@ function PaymentProvidersTab() {
     );
   }
 
+  if (!providers || providers.length === 0) {
+    return (
+      <div className="rounded-2xl border border-border/50 bg-card p-8 text-center space-y-2">
+        <p className="text-sm font-medium text-muted-foreground">Платіжні методи не знайдено</p>
+        <p className="text-xs text-muted-foreground">Перезавантажте сторінку — методи завантажуються при першому відкритті конструктора.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
-      {providers?.map((provider) => {
+      {providers.map((provider) => {
         const isExpanded = expanded[provider.id];
         const form = editForm[provider.id] ?? provider;
         const colorClass = PROVIDER_COLORS[provider.type] || PROVIDER_COLORS.manual;

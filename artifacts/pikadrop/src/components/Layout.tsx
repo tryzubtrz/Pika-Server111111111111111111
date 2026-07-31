@@ -119,12 +119,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Wallet className="w-5 h-5" />
             <span className="text-[8px] font-bold tracking-normal uppercase truncate max-w-full px-0.5">{t("nav.wallet")}</span>
           </Link>
-          {!!tgUser?.isOwner && (
-            <Link href="/leaderboard" className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 transition-colors ${location === "/leaderboard" ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-              <Trophy className="w-5 h-5" />
-              <span className="text-[8px] font-bold tracking-normal uppercase truncate max-w-full px-0.5">{t("nav.leaderboard")}</span>
-            </Link>
-          )}
           <Link href="/referral" className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 transition-colors ${location === "/referral" ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
             <Gift className="w-5 h-5" />
             <span className="text-[8px] font-bold tracking-normal uppercase truncate max-w-full px-0.5">{t("nav.referral")}</span>

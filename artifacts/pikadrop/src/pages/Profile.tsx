@@ -734,9 +734,26 @@ export default function Profile() {
     );
   };
 
+  const isAndroid = /android/i.test(navigator.userAgent);
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
   const handleInstall = async () => {
-    await prompt();
-    toast({ description: "Застосунок встановлюється..." });
+    if (canInstall) {
+      await prompt();
+      toast({ description: "Застосунок встановлюється..." });
+    } else if (isIOS) {
+      toast({
+        title: "Встановлення на iPhone",
+        description: 'Натисніть кнопку "Поділитися" → "На екран "Початок"" у Safari.',
+        duration: 6000,
+      });
+    } else {
+      toast({
+        title: "Додати на головний екран",
+        description: 'Відкрийте меню браузера (⋮) → "Додати на головний екран" або "Встановити програму".',
+        duration: 6000,
+      });
+    }
   };
 
   return (
@@ -790,12 +807,10 @@ export default function Profile() {
               </p>
             </div>
           </div>
-          {canInstall && (
-            <Button onClick={handleInstall} className="w-full gap-2" size="sm">
-              <Download className="w-4 h-4" />
-              Встановити
-            </Button>
-          )}
+          <Button onClick={handleInstall} className="w-full gap-2" size="sm">
+            <Download className="w-4 h-4" />
+            {isIOS ? "Як встановити?" : "Встановити"}
+          </Button>
         </div>
       )}
 
