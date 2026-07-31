@@ -463,8 +463,8 @@ export default function ProductDetail() {
           </div>
         )}
 
-        {/* Network selector + buy buttons — hidden when this drop is claimable for free or there's an active order */}
-        {!product.freeClaimable && !soldOut && !activeOrderForProduct && (
+        {/* Network selector + buy buttons — hidden when this drop is claimable for free, there's an active order, or orders are still loading */}
+        {!product.freeClaimable && !soldOut && !ordersLoading && !activeOrderForProduct && (
           <div className="space-y-1.5">
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
               {t("pay.selectNetwork")}
