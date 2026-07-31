@@ -18,10 +18,11 @@ import {
   clearEmailSession,
   requireTelegramUser,
 } from "../middlewares/telegramAuth";
-import { db, usersTable, adminsTable, emailUsersTable } from "@workspace/db";
+import { db, usersTable, adminsTable, emailUsersTable, settingsTable } from "@workspace/db";
 import { and, eq, isNull } from "drizzle-orm";
+import { randomUUID } from "crypto";
 import { verifyTempPassword, generatePasswordForOwner } from "../lib/adminPassword";
-import { OWNER_TELEGRAM_ID, sendMessage, getBotToken, getOwnerTelegramId, verifyTelegramLoginWidget } from "../lib/telegramApi";
+import { OWNER_TELEGRAM_ID, sendMessage, getBotToken, getOwnerTelegramId, getBotUsername, verifyTelegramLoginWidget } from "../lib/telegramApi";
 import { verifySubAdminLogin, requestOtp, verifyOtp, isOtpEligible } from "../lib/subAdminLogin";
 import { getOrCreateReferralCode, resolveReferrer } from "../lib/referrals";
 import {
@@ -846,6 +847,80 @@ router.post("/auth/telegram-web", async (req, res): Promise<void> => {
       photoUrl: data.photo_url ?? null,
     },
   });
+});
+
+// ---------------------------------------------------------------------------
+// Bot OTP login (web users: open bot link → bot confirms → session created)
+// ---------------------------------------------------------------------------
+
+const BOT_OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+/** POST /auth/bot-otp/request — generate a login token and return the bot deep link. */
+router.post("/auth/bot-otp/request", async (req, res): Promise<void> => {
+  const authMode = await getAuthMode();
+  if (authMode === "email_only") {
+    res.status(403).json({ error: "Telegram auth is disabled." });
+    return;
+  }
+  const token = randomUUID().replace(/-/g, "").slice(0, 16);
+  const key = `botlogin:${token}`;
+  await db
+    .insert(settingsTable)
+    .values({ key, value: `pending:${Date.now()}` })
+    .onConflictDoUpdate({ target: settingsTable.key, set: { value: `pending:${Date.now()}`, updatedAt: new Date() } });
+
+  const botUsername = await getBotUsername();
+  const botLink = botUsername ? `https://t.me/${botUsername}?start=weblogin_${token}` : null;
+  res.json({ token, botLink, botUsername });
+});
+
+/** GET /auth/bot-otp/poll?token= — poll until bot confirms login. */
+router.get("/auth/bot-otp/poll", async (req, res): Promise<void> => {
+  const token = (req.query.token as string)?.trim();
+  if (!token) { res.status(400).json({ error: "token required" }); return; }
+
+  const key = `botlogin:${token}`;
+  const [row] = await db.select({ value: settingsTable.value }).from(settingsTable).where(eq(settingsTable.key, key));
+
+  if (!row) { res.json({ ready: false, expired: true }); return; }
+
+  if (row.value.startsWith("pending:")) {
+    const ts = parseInt(row.value.slice("pending:".length), 10);
+    if (Date.now() - ts > BOT_OTP_TTL_MS) {
+      await db.delete(settingsTable).where(eq(settingsTable.key, key));
+      res.json({ ready: false, expired: true });
+      return;
+    }
+    res.json({ ready: false });
+    return;
+  }
+
+  if (row.value.startsWith("verified:")) {
+    const telegramId = parseInt(row.value.slice("verified:".length), 10);
+    await db.delete(settingsTable).where(eq(settingsTable.key, key));
+
+    if (isNaN(telegramId)) { res.status(500).json({ error: "Invalid session data" }); return; }
+
+    const now = new Date();
+    const [dbUser] = await db
+      .insert(usersTable)
+      .values({ telegramId, lastSeenAt: now })
+      .onConflictDoUpdate({ target: usersTable.telegramId, set: { lastSeenAt: now } })
+      .returning();
+
+    if (dbUser?.isBanned) { res.status(403).json({ error: "Account suspended" }); return; }
+
+    await getOrCreateReferralCode(telegramId);
+
+    const sessionPayload = JSON.stringify({ id: telegramId, ts: Date.now() });
+    res.cookie(USER_SESSION_COOKIE, sessionPayload, {
+      httpOnly: true, signed: true, sameSite: "lax", maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+    res.json({ ready: true });
+    return;
+  }
+
+  res.json({ ready: false });
 });
 
 /** Generate a one-time admin password (owner only). Returns the plaintext OTP. */

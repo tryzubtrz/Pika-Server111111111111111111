@@ -28,6 +28,7 @@ import { useUpdateMyNotifications } from "@workspace/api-client-react";
 import { useI18n } from "./lib/i18n";
 import { Button } from "@/components/ui/button";
 import { InstallBanner } from "./components/InstallBanner";
+import { GiftNotificationPoller } from "./components/GiftNotificationPoller";
 
 const queryClient = new QueryClient();
 
@@ -135,6 +136,7 @@ function Router() {
       </Layout>
       {showConsent && <NotificationConsentDialog onDone={handleConsentDone} />}
       <InstallBanner />
+      <GiftNotificationPoller />
     </>
   );
 }

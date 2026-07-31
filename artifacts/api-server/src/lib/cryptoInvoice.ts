@@ -2,8 +2,9 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { db, cryptoPaymentsTable } from "@workspace/db";
 import { fiatToUsdt, generatePaymentCode, PAYMENT_WINDOW_MINUTES } from "./tonPayments";
 import { pickUniqueTronAmount } from "./tronPayments";
+import { getMaxOpenInvoices } from "./features";
 
-/** Max concurrent unpaid invoices a single user may hold. */
+/** Fallback max concurrent unpaid invoices (overridable via admin settings). */
 export const MAX_ACTIVE_PENDING_INVOICES = 5;
 /** Max invoice creations per rolling window (anti-flood for the pollers). */
 export const MAX_INVOICES_PER_WINDOW = 6;
@@ -32,7 +33,8 @@ export async function checkInvoiceRateLimit(buyerTelegramId: number): Promise<In
         gt(cryptoPaymentsTable.expiresAt, now),
       ),
     );
-  if (Number(activeRow?.c ?? 0) >= MAX_ACTIVE_PENDING_INVOICES) return "too_many_pending";
+  const maxPending = await getMaxOpenInvoices();
+  if (Number(activeRow?.c ?? 0) >= maxPending) return "too_many_pending";
 
   const windowStart = new Date(Date.now() - INVOICE_WINDOW_MS);
   const [recentRow] = await db

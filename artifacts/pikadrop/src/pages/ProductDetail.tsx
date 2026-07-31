@@ -48,7 +48,7 @@ export default function ProductDetail() {
   const { data: reviews } = useListReviews(productId);
   const { data: wallet } = useGetMyWallet();
   const { data: myDeliveries } = useListMyDeliveryRequests();
-  const { data: activeOrders } = useGetActiveOrders();
+  const { data: activeOrders, isLoading: ordersLoading } = useGetActiveOrders();
   const cancelOrder = useCancelActiveOrder();
   const createInvoice = useCreateProductCryptoInvoice();
   const payWithBalance = usePayWithBalance();
@@ -488,7 +488,9 @@ export default function ProductDetail() {
           </div>
         )}
 
-        {!product.freeClaimable && !activeOrderForProduct && (
+        {ordersLoading ? (
+          <div className="h-14 rounded-2xl bg-muted/50 animate-pulse" />
+        ) : !product.freeClaimable && !activeOrderForProduct && (
           <Button
             className="w-full h-14 text-lg font-black rounded-2xl"
             disabled={soldOut || checkoutPending || balancePending}
@@ -506,7 +508,9 @@ export default function ProductDetail() {
           </Button>
         )}
 
-        {!product.freeClaimable && !soldOut && !activeOrderForProduct && wallet && (
+        {ordersLoading ? (
+          <div className="h-12 rounded-2xl bg-muted/50 animate-pulse" />
+        ) : !product.freeClaimable && !soldOut && !activeOrderForProduct && wallet && (
           <Button
             variant="outline"
             className="w-full h-12 font-bold rounded-2xl gap-2"

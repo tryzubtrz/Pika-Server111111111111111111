@@ -605,6 +605,36 @@ export async function getAuthMode(): Promise<AuthModeValue> {
   return "both";
 }
 
+// ---------------------------------------------------------------------------
+// Max open invoices per buyer
+// ---------------------------------------------------------------------------
+
+const MAX_OPEN_INVOICES_KEY = "max_open_invoices";
+
+/** Get the configured max concurrent pending invoices per buyer (default: 5). */
+export async function getMaxOpenInvoices(): Promise<number> {
+  try {
+    const [row] = await db
+      .select({ value: settingsTable.value })
+      .from(settingsTable)
+      .where(eq(settingsTable.key, MAX_OPEN_INVOICES_KEY));
+    const n = parseInt(row?.value ?? "", 10);
+    if (!isNaN(n) && n >= 1) return n;
+  } catch { /* ignore */ }
+  return 5;
+}
+
+/** Persist the max open invoices limit. */
+export async function setMaxOpenInvoices(n: number): Promise<void> {
+  await db
+    .insert(settingsTable)
+    .values({ key: MAX_OPEN_INVOICES_KEY, value: String(n) })
+    .onConflictDoUpdate({
+      target: settingsTable.key,
+      set: { value: String(n), updatedAt: new Date() },
+    });
+}
+
 /** Persist the auth mode. Only main admin may call this. */
 export async function setAuthMode(mode: AuthModeValue): Promise<void> {
   await db

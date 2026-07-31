@@ -4,6 +4,7 @@ import {
   adminsTable,
   supportRequestsTable,
   botPendingTable,
+  settingsTable,
 } from "@workspace/db";
 import { logger } from "./logger";
 import { sendMessage, deleteMessage, OWNER_TELEGRAM_ID } from "./telegramApi";
@@ -274,6 +275,23 @@ export async function handleBotMessage(msg: BotMessage): Promise<void> {
   // Reply in the language the user chose in the shop (falls back to their
   // Telegram client language, then their stored language, then English).
   const lang = await resolveBotLang(msg.fromId, msg.languageCode);
+
+  // Web login via bot OTP: /start weblogin_TOKEN
+  if (text.startsWith("/start weblogin_") || text.startsWith("/start weblogin ")) {
+    const token = text.replace(/^\/start weblogin[_ ]/, "").trim();
+    if (token) {
+      const key = `botlogin:${token}`;
+      const [row] = await db.select({ value: settingsTable.value }).from(settingsTable).where(eq(settingsTable.key, key));
+      if (row?.value?.startsWith("pending:")) {
+        await db.insert(settingsTable).values({ key, value: `verified:${msg.fromId}` })
+          .onConflictDoUpdate({ target: settingsTable.key, set: { value: `verified:${msg.fromId}`, updatedAt: new Date() } });
+        await sendMessage(msg.chatId, `✅ <b>Авторизація підтверджена!</b>\n\nПовертайтеся на сайт — він автоматично увійде у ваш акаунт.`);
+      } else {
+        await sendMessage(msg.chatId, `❌ Посилання для входу вже не дійсне. Спробуйте ще раз на сайті.`);
+      }
+      return;
+    }
+  }
 
   if (text === "/start") return sendGuide(msg, lang);
   if (text === "/cancel") {

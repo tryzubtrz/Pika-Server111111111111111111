@@ -1225,6 +1225,7 @@ function PlatformTab() {
   const [appName, setAppName] = useState("");
   const [appTagline, setAppTagline] = useState("");
   const [themeColor, setThemeColor] = useState("#FFC800");
+  const [maxOpenInvoices, setMaxOpenInvoices] = useState(5);
 
   const [platformSettings, setPlatformSettings] = useState<{
     botConfigured: boolean;
@@ -1233,6 +1234,8 @@ function PlatformTab() {
     appName?: string;
     appTagline?: string;
     themeColor?: string;
+    emailConfigured?: boolean;
+    max_open_invoices?: number;
   } | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -1250,6 +1253,7 @@ function PlatformTab() {
           if (data.appName) setAppName(data.appName);
           if (data.appTagline) setAppTagline(data.appTagline);
           if (data.themeColor) setThemeColor(data.themeColor);
+          if (data.max_open_invoices) setMaxOpenInvoices(data.max_open_invoices);
         }
       } catch {
         // Silently fail
@@ -1346,8 +1350,48 @@ function PlatformTab() {
     );
   };
 
+  const handleSaveMaxInvoices = async () => {
+    if (maxOpenInvoices < 1 || maxOpenInvoices > 50) {
+      toast({ description: "Значення має бути від 1 до 50", variant: "destructive" });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/platform-settings/max-invoices", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ maxInvoices: maxOpenInvoices }),
+      });
+
+      if (!res.ok) throw new Error("Failed");
+
+      toast({ description: "Ліміт рахунків оновлено" });
+    } catch {
+      toast({ description: "Помилка збереження", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
+      {/* Email Warning */}
+      {platformSettings?.emailConfigured === false && (
+        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+          <div className="flex-1 space-y-1">
+            <p className="font-bold text-sm text-amber-300">
+              Email не налаштовано — реєстрація через пошту не відправляє листи
+            </p>
+            <p className="text-xs text-amber-200/80 leading-relaxed">
+              Встановіть RESEND_API_KEY в налаштуваннях середовища або перегляньте коди в консолі сервера
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Bot Configuration */}
       <div className="rounded-2xl bg-card border border-border/50 overflow-hidden">
         <div className="px-4 py-3 border-b border-border/30 flex items-center gap-3 bg-muted/30">
@@ -1491,6 +1535,34 @@ function PlatformTab() {
               </div>
             </div>
           </button>
+        </div>
+      </div>
+
+      {/* Max Open Invoices */}
+      <div className="rounded-2xl bg-card border border-border/50 overflow-hidden">
+        <div className="px-4 py-3 border-b border-border/30 flex items-center gap-3 bg-muted/30">
+          <CreditCard className="w-5 h-5 text-primary" />
+          <p className="font-bold text-sm uppercase tracking-widest">Ліміт відкритих платежів</p>
+        </div>
+        <div className="p-4 space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-bold uppercase tracking-widest opacity-70">
+              Макс. відкритих рахунків на покупця
+            </label>
+            <Input
+              type="number"
+              min={1}
+              max={50}
+              value={maxOpenInvoices}
+              onChange={(e) => setMaxOpenInvoices(Number(e.target.value))}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Покупець не зможе створити більше рахунків одночасно
+          </p>
+          <Button onClick={handleSaveMaxInvoices} disabled={loading} className="w-full" size="sm">
+            Зберегти
+          </Button>
         </div>
       </div>
 

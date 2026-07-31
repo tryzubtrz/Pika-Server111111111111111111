@@ -236,18 +236,7 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
 
         {/* Telegram tab content in "both" mode */}
         {hasBothModes && activeTab === "telegram" ? (
-          <div className="space-y-4 text-center">
-            {restartNeeded ? (
-              <>
-                <p className="text-sm text-muted-foreground">{t("login.restartMessage")}</p>
-                <Button variant="outline" className="w-full gap-2" onClick={() => window.location.reload()}>
-                  <RefreshCw className="w-4 h-4" /> {t("login.restartButton")}
-                </Button>
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">{t("login.message")}</p>
-            )}
-          </div>
+          <TelegramBotOTPFlow qc={qc} restartNeeded={restartNeeded} t={t} />
         ) : null}
 
         {/* Forgot password flow */}
@@ -404,6 +393,130 @@ function ErrorBox({ msg }: { msg: string }) {
     <div className="flex items-center gap-2 p-3 rounded-xl bg-destructive/10 text-destructive text-sm">
       <AlertCircle className="w-4 h-4 shrink-0" />
       <span>{msg}</span>
+    </div>
+  );
+}
+
+function TelegramBotOTPFlow({
+  qc,
+  restartNeeded,
+  t,
+}: {
+  qc: ReturnType<typeof useQueryClient>;
+  restartNeeded: boolean;
+  t: (key: string) => string;
+}) {
+  const [botToken, setBotToken] = useState("");
+  const [botLink, setBotLink] = useState("");
+  const [polling, setPolling] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [error, setError] = useState("");
+
+  const requestOTP = async () => {
+    setError("");
+    setExpired(false);
+    setPolling(false);
+    try {
+      const res = await fetch(`${apiBase()}/auth/bot-otp/request`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Request failed");
+      const data = await res.json();
+      setBotToken(data.token);
+      setBotLink(data.botLink || "");
+      if (data.botLink) {
+        setPolling(true);
+      } else {
+        setError("Спочатку налаштуйте бота в Constructor → ⚙️ Платформа");
+      }
+    } catch {
+      setError("Помилка запиту OTP");
+    }
+  };
+
+  useEffect(() => {
+    // Auto-request on mount
+    void requestOTP();
+  }, []);
+
+  useEffect(() => {
+    if (!polling || !botToken) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`${apiBase()}/auth/bot-otp/poll?token=${botToken}`, {
+          credentials: "include",
+        });
+        if (!res.ok) throw new Error("Poll failed");
+        const data = await res.json();
+
+        if (data.ready) {
+          setPolling(false);
+          void qc.invalidateQueries({ queryKey: getGetUserSessionQueryKey() });
+        } else if (data.expired) {
+          setPolling(false);
+          setExpired(true);
+        }
+      } catch {
+        // Silently retry
+      }
+    }, 2000);
+
+    return () => clearInterval(interval);
+  }, [polling, botToken, qc]);
+
+  if (restartNeeded) {
+    return (
+      <div className="space-y-4 text-center">
+        <p className="text-sm text-muted-foreground">{t("login.restartMessage")}</p>
+        <Button variant="outline" className="w-full gap-2" onClick={() => window.location.reload()}>
+          <RefreshCw className="w-4 h-4" /> {t("login.restartButton")}
+        </Button>
+      </div>
+    );
+  }
+
+  if (error && !botLink) {
+    return (
+      <div className="space-y-4 text-center">
+        <ErrorBox msg={error} />
+      </div>
+    );
+  }
+
+  if (expired) {
+    return (
+      <div className="space-y-4 text-center">
+        <p className="text-sm text-muted-foreground">Час вийшов. Спробуйте ще раз</p>
+        <Button variant="outline" className="w-full gap-2" onClick={requestOTP}>
+          <RefreshCw className="w-4 h-4" /> Оновити
+        </Button>
+      </div>
+    );
+  }
+
+  if (polling && botLink) {
+    return (
+      <div className="space-y-4 text-center">
+        <Button
+          variant="default"
+          className="w-full gap-2"
+          onClick={() => window.open(botLink, "_blank")}
+        >
+          <Send className="w-4 h-4" /> Відкрити @бот
+        </Button>
+        <div className="flex items-center justify-center gap-2 text-muted-foreground">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <p className="text-sm">Очікуємо підтвердження від бота...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center justify-center py-8">
+      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
     </div>
   );
 }

@@ -17,7 +17,7 @@ import { db, ordersTable, productsTable, productUnitsTable } from "@workspace/db
 import { eq, and, isNull, isNotNull, lte, gte, inArray } from "drizzle-orm";
 import { logger } from "./logger";
 import { isFeatureEnabled } from "./features";
-import { sendMessage } from "./telegramApi";
+import { sendMessage, getOwnerTelegramId } from "./telegramApi";
 
 /** Assumed pickup window in hours — buyer has this long to collect after purchase. */
 const PICKUP_WINDOW_HOURS = 72;
@@ -86,6 +86,14 @@ async function remindFromOrders(now: Date): Promise<void> {
       logger.info({ orderId: order.orderId, telegramId, hoursLeft }, "Pickup reminder sent (order)");
     } else {
       logger.warn({ orderId: order.orderId, telegramId }, "Pickup reminder Telegram send failed — will retry next cycle");
+      // Notify owner so they can intervene manually
+      const ownerTgId = await getOwnerTelegramId();
+      if (ownerTgId) {
+        await sendMessage(
+          parseInt(ownerTgId),
+          `⚠️ <b>Не вдалось відправити нагадування пікапу</b>\n\nПокупець: <code>${telegramId}</code>\nОрдер #${order.orderId} — <b>${order.productTitle}</b>\n\nПеревірте чи бот не заблокований покупцем.`,
+        ).catch(() => {}); // fire-and-forget
+      }
     }
   }
 }
@@ -155,6 +163,13 @@ async function remindFromReservedUnits(now: Date): Promise<void> {
       logger.info({ unitId: unit.unitId, telegramId, hoursLeft }, "Pickup reminder sent (unit)");
     } else {
       logger.warn({ unitId: unit.unitId, telegramId }, "Pickup reminder Telegram send failed — will retry next cycle");
+      const ownerTgId = await getOwnerTelegramId();
+      if (ownerTgId) {
+        await sendMessage(
+          parseInt(ownerTgId),
+          `⚠️ <b>Не вдалось відправити нагадування пікапу (unit)</b>\n\nПокупець: <code>${telegramId}</code>\nUnit #${unit.unitId}\n\nПеревірте чи бот не заблокований покупцем.`,
+        ).catch(() => {});
+      }
     }
   }
 }

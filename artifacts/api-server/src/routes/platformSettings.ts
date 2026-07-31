@@ -9,6 +9,7 @@ import { db, settingsTable } from "@workspace/db";
 import { eq, inArray } from "drizzle-orm";
 import { requireMainAdmin } from "../middlewares/adminAuth";
 import { invalidateBotConfigCache } from "../lib/telegramApi";
+import { getMaxOpenInvoices, setMaxOpenInvoices } from "../lib/features";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -20,6 +21,7 @@ const PLATFORM_KEYS = [
   "app_name",
   "app_tagline",
   "app_theme_color",
+  "max_open_invoices",
 ];
 
 // GET /admin/platform-settings — return all platform settings (token masked)
@@ -39,9 +41,15 @@ router.get("/admin/platform-settings", requireMainAdmin, async (_req, res): Prom
       map[row.key] = row.value;
     }
   }
-  // Extra flag: whether a real token is stored
   const tokenRow = rows.find((r) => r.key === "telegram_bot_token");
-  res.json({ ...map, has_bot_token: !!tokenRow?.value });
+  const maxInvoices = await getMaxOpenInvoices();
+  const emailConfigured = !!process.env.RESEND_API_KEY;
+  res.json({
+    ...map,
+    has_bot_token: !!tokenRow?.value,
+    max_open_invoices: maxInvoices,
+    email_configured: emailConfigured,
+  });
 });
 
 // PUT /admin/platform-settings/bot — update bot token and/or username
@@ -94,6 +102,19 @@ router.put("/admin/platform-settings/app", requireMainAdmin, async (req, res): P
   if (themeColor !== undefined && typeof themeColor === "string") {
     await upsertSetting("app_theme_color", themeColor.trim());
   }
+  res.json({ ok: true });
+});
+
+// PUT /admin/platform-settings/max-invoices — update max open invoices per buyer
+router.put("/admin/platform-settings/max-invoices", requireMainAdmin, async (req, res): Promise<void> => {
+  const { maxInvoices } = req.body as { maxInvoices?: number };
+  const n = Number(maxInvoices);
+  if (!maxInvoices || isNaN(n) || n < 1 || n > 100) {
+    res.status(400).json({ error: "maxInvoices must be between 1 and 100" });
+    return;
+  }
+  await setMaxOpenInvoices(n);
+  logger.info({ maxInvoices: n }, "Max open invoices updated");
   res.json({ ok: true });
 });
 
