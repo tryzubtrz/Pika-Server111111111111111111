@@ -32,11 +32,22 @@ export function useTelegramAuth(): TelegramAuthState {
   // Poll for initData — Telegram SDK injects window.Telegram.WebApp with a
   // variable delay across iOS/Android WebView versions. Never bail immediately
   // if the object isn't found on the first frame; always poll to timeout.
+  //
+  // Exception: if window.Telegram doesn't exist at all we're in a plain browser
+  // (not a Telegram WebView), so we skip the wait and resolve immediately.
   useEffect(() => {
     // Check immediately first to skip the interval on fast clients.
     const webApp = getTelegramWebApp();
     if (webApp?.initData) {
       setInitDataStatus("available");
+      return;
+    }
+
+    // If window.Telegram itself is absent we're in a regular browser — no point
+    // waiting 6 seconds for an SDK that will never arrive.
+    const w = window as unknown as Record<string, unknown>;
+    if (!w.Telegram) {
+      setInitDataStatus("missing");
       return;
     }
 

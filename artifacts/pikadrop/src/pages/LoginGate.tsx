@@ -37,7 +37,7 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
   const qc = useQueryClient();
 
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
-  const [activeTab, setActiveTab] = useState<EmailTab>("login");
+  const [activeTab, setActiveTab] = useState<EmailTab>("telegram");
   const [regStep, setRegStep] = useState<RegStep>("email");
   const [forgotStep, setForgotStep] = useState<ForgotStep | null>(null);
 
