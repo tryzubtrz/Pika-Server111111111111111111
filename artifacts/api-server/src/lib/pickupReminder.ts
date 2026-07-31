@@ -221,7 +221,7 @@ async function remindFromReservedUnits(now: Date): Promise<void> {
 // Main entry
 // ---------------------------------------------------------------------------
 
-async function runPickupReminderPoller(): Promise<void> {
+export async function runPickupReminderPoller(): Promise<void> {
   if (!(await isFeatureEnabled("bot_pickup_reminder"))) return;
 
   const now = new Date();
