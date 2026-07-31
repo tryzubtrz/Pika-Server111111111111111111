@@ -27,6 +27,8 @@ export const ordersTable = pgTable("orders", {
   cryptoPaymentUuid: text("crypto_payment_uuid").unique(),
   /** When the 24h pickup reminder was sent to the buyer (prevents duplicate reminders). */
   pickupReminderSentAt: timestamp("pickup_reminder_sent_at", { withTimezone: true }),
+  /** How many times the pickup reminder delivery was attempted (caps at 3 to avoid infinite retries) */
+  reminderAttempts: integer("reminder_attempts").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

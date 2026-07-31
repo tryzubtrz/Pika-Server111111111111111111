@@ -75,7 +75,14 @@ router.patch("/products/:id/units/:unitId", requireLocationAdmin, async (req, re
   if (body.lng != null) update.lng = String(body.lng);
   if (body.placementNote !== undefined) update.placementNote = body.placementNote;
   // Only allow archiving via status change (not sold/reserved — those are set by payment flow)
-  if (body.status === "archived" || body.status === "available") update.status = body.status;
+  if (body.status === "archived" || body.status === "available") {
+    update.status = body.status;
+    // When reopening a unit, clear reminder state so the next buyer gets a fresh slate
+    if (body.status === "available") {
+      update.pickupReminderSentAt = null;
+      update.reminderAttempts = 0;
+    }
+  }
 
   const [updated] = await db
     .update(productUnitsTable)

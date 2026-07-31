@@ -26,6 +26,8 @@ async function expireStaleReservations(): Promise<void> {
       reservedByTelegramId: null,
       reservedUntil: null,
       pickupReminderSentAt: null,
+      // Reset attempt counter so the next buyer of this unit gets a fresh slate
+      reminderAttempts: 0,
       orderId: null,
       updatedAt: now,
     })
