@@ -1477,6 +1477,31 @@ function PlatformTab() {
             </div>
           </div>
 
+          {/* /setdomain notice */}
+          <div className="rounded-xl bg-blue-500/10 border border-blue-500/30 p-3 space-y-2">
+            <div className="flex items-start gap-2">
+              <Bot className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-blue-300 uppercase tracking-widest">
+                  Обов'язково: авторизуй домен у BotFather
+                </p>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Telegram Login Widget (вхід через браузер) працює лише якщо домен магазину
+                  дозволений у BotFather. Без цього кроку кнопка «Увійти через Telegram»
+                  просто не з'явиться.
+                </p>
+                <div className="rounded-lg bg-black/40 border border-blue-500/20 p-2 space-y-1 font-mono text-[11px] text-blue-200/90">
+                  <div>1. Відкрий <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer" className="text-primary underline">@BotFather</a> → надішли <span className="text-blue-300 font-bold">/setdomain</span></div>
+                  <div>2. Обери свого бота: <span className="text-blue-300 font-bold">@{botUsername || "yourbot"}</span></div>
+                  <div>3. Введи URL магазину: <span className="text-blue-300 font-bold">{typeof window !== "undefined" ? window.location.origin : "https://your-site.com"}</span></div>
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  ⚠️ Це стосується лише веб-виджета. Mini App (Telegram-вхід всередині Telegram) працює без цього кроку.
+                </p>
+              </div>
+            </div>
+          </div>
+
           <Button onClick={handleSaveBot} disabled={loading} className="w-full" size="sm">
             Зберегти
           </Button>

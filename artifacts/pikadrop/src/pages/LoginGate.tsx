@@ -824,6 +824,7 @@ function TelegramWidgetLogin({ onSuccess }: { onSuccess: () => void }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [botUsername, setBotUsername] = useState<string | null | undefined>(undefined); // undefined = loading
   const [error, setError] = useState("");
+  const [scriptFailed, setScriptFailed] = useState(false);
 
   // Fetch the bot username from the public platform-info endpoint.
   useEffect(() => {
@@ -872,6 +873,7 @@ function TelegramWidgetLogin({ onSuccess }: { onSuccess: () => void }) {
     script.setAttribute("data-onauth", "onTelegramWidgetAuth(user)");
     script.setAttribute("data-request-access", "write");
     script.async = true;
+    script.onerror = () => setScriptFailed(true);
     containerRef.current.appendChild(script);
 
     return () => {
@@ -898,6 +900,25 @@ function TelegramWidgetLogin({ onSuccess }: { onSuccess: () => void }) {
         </p>
         <p className="text-xs text-muted-foreground">
           Власник магазину має вказати username бота в Constructor → Платформа.
+        </p>
+      </div>
+    );
+  }
+
+  if (scriptFailed) {
+    return (
+      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-4 space-y-2">
+        <p className="text-sm font-semibold text-amber-300">⚠️ Виджет Telegram не завантажився</p>
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          Telegram Login Widget вимагає авторизованого домену. Власник магазину має:
+        </p>
+        <ol className="text-xs text-muted-foreground space-y-1 list-none">
+          <li>1. Відкрити <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer" className="text-primary underline">@BotFather</a></li>
+          <li>2. Надіслати <span className="font-mono text-amber-300">/setdomain</span></li>
+          <li>3. Обрати бота і вказати URL цього сайту</li>
+        </ol>
+        <p className="text-xs text-muted-foreground">
+          Після цього оновіть сторінку.
         </p>
       </div>
     );
