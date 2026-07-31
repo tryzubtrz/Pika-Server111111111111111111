@@ -99,6 +99,7 @@ export * from './listFounders200';
 export * from './listMyMessagesParams';
 export * from './listProductsParams';
 export * from './listProductsSort';
+export * from './maxOpenOrdersConfig';
 export * from './newcomerQuotaConfig';
 export * from './notificationsUpdate';
 export * from './order';

@@ -1868,6 +1868,26 @@ export const SetNewcomerQuotaResponse = zod.object({
 
 
 /**
+ * @summary Get the max concurrent open orders per buyer (main admin)
+ */
+export const GetMaxOpenOrdersResponse = zod.object({
+  "limit": zod.number().describe('Maximum number of concurrent unpaid orders a buyer may hold (min 1).')
+})
+
+
+/**
+ * @summary Update the max concurrent open orders per buyer (main admin)
+ */
+export const SetMaxOpenOrdersBody = zod.object({
+  "limit": zod.number().describe('Maximum number of concurrent unpaid orders a buyer may hold (min 1).')
+})
+
+export const SetMaxOpenOrdersResponse = zod.object({
+  "limit": zod.number().describe('Maximum number of concurrent unpaid orders a buyer may hold (min 1).')
+})
+
+
+/**
  * @summary List all of the current user's conversation threads
  */
 export const ListMyConversationsResponseItem = zod.object({

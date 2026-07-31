@@ -8,6 +8,7 @@ import {
   isValidTronAddress,
 } from "../lib/tronPayments";
 import { getReferralConfig, setReferralConfig } from "../lib/referrals";
+import { getMaxOpenInvoices, setMaxOpenInvoices } from "../lib/features";
 import {
   db,
   settingsTable,
@@ -194,6 +195,26 @@ router.put("/settings/newcomer-quota", requireMainAdmin, async (req, res): Promi
 });
 
 export { getNewcomerFreeDropQuota };
+
+// ---------------------------------------------------------------------------
+// Max open orders per buyer
+// ---------------------------------------------------------------------------
+
+/** Read the max concurrent pending invoices per buyer (main admin only). */
+router.get("/settings/max-open-orders", requireMainAdmin, async (_req, res): Promise<void> => {
+  res.json({ limit: await getMaxOpenInvoices() });
+});
+
+/** Update the max concurrent pending invoices per buyer (main admin only). */
+router.put("/settings/max-open-orders", requireMainAdmin, async (req, res): Promise<void> => {
+  const limit = Number((req.body as { limit?: unknown }).limit);
+  if (!Number.isFinite(limit) || limit < 1 || !Number.isInteger(limit)) {
+    res.status(400).json({ error: "limit must be a positive integer (min 1)" });
+    return;
+  }
+  await setMaxOpenInvoices(limit);
+  res.json({ limit });
+});
 
 
 /** Get the referral reward configuration (admin only). */

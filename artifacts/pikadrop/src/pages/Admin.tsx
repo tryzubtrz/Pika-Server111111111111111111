@@ -101,6 +101,8 @@ import {
   useSetFeature,
   useGetNewcomerQuota,
   useSetNewcomerQuota,
+  useGetMaxOpenOrders,
+  useSetMaxOpenOrders,
   useSendBroadcast,
   useListDeliveryRequests,
   useUpdateDeliveryRequest,
@@ -2439,8 +2441,11 @@ function FeaturesTab() {
   const toggle = useSetFeature();
   const { data: quotaData } = useGetNewcomerQuota();
   const setQuota = useSetNewcomerQuota();
+  const { data: maxOpenData } = useGetMaxOpenOrders();
+  const setMaxOpen = useSetMaxOpenOrders();
   const { toast } = useToast();
   const [quotaInput, setQuotaInput] = React.useState<string>("");
+  const [maxOpenInput, setMaxOpenInput] = React.useState<string>("");
   const [authMode, setAuthModeState] = React.useState<"telegram_only" | "email_only" | "both" | null>(null);
   const [savingAuthMode, setSavingAuthMode] = React.useState(false);
 
@@ -2477,6 +2482,10 @@ function FeaturesTab() {
     if (quotaData !== undefined) setQuotaInput(String(quotaData.quota));
   }, [quotaData]);
 
+  React.useEffect(() => {
+    if (maxOpenData !== undefined) setMaxOpenInput(String(maxOpenData.limit));
+  }, [maxOpenData]);
+
   const newcomerEnabled = (features ?? []).some(
     (f) => f.key === "newcomer_free_drop" && f.enabled,
   );
@@ -2501,6 +2510,18 @@ function FeaturesTab() {
       {
         onSuccess: () => toast({ title: t("admin.newcomerQuotaSaved") }),
         onError: () => toast({ title: t("admin.newcomerQuotaError"), variant: "destructive" }),
+      },
+    );
+  };
+
+  const handleSaveMaxOpen = () => {
+    const n = parseInt(maxOpenInput, 10);
+    if (isNaN(n) || n < 1) return;
+    setMaxOpen.mutate(
+      { data: { limit: n } },
+      {
+        onSuccess: () => toast({ title: t("admin.maxOpenOrdersSaved") }),
+        onError: () => toast({ title: t("admin.maxOpenOrdersError"), variant: "destructive" }),
       },
     );
   };
@@ -2562,6 +2583,26 @@ function FeaturesTab() {
           </div>
         </div>
       )}
+
+      {/* Max open orders per buyer */}
+      <div className="rounded-lg border p-4 space-y-3">
+        <div>
+          <p className="text-sm font-medium">{t("admin.maxOpenOrders")}</p>
+          <p className="text-xs text-muted-foreground leading-snug">{t("admin.maxOpenOrdersHint")}</p>
+        </div>
+        <div className="flex gap-2">
+          <Input
+            type="number"
+            min={1}
+            value={maxOpenInput}
+            onChange={(e) => setMaxOpenInput(e.target.value)}
+            className="w-32"
+          />
+          <Button size="sm" onClick={handleSaveMaxOpen} disabled={setMaxOpen.isPending}>
+            {t("admin.save")}
+          </Button>
+        </div>
+      </div>
 
       {/* Auth mode selector */}
       {authMode !== null && (

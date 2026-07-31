@@ -1784,6 +1784,38 @@ paths:
         "400":
           description: Invalid value
 
+  /settings/max-open-orders:
+    get:
+      operationId: getMaxOpenOrders
+      tags: [settings]
+      summary: Get the max concurrent open orders per buyer (main admin)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaxOpenOrdersConfig"
+    put:
+      operationId: setMaxOpenOrders
+      tags: [settings]
+      summary: Update the max concurrent open orders per buyer (main admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaxOpenOrdersConfig"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaxOpenOrdersConfig"
+        "400":
+          description: Invalid value
+
   /me/conversations:
     get:
       operationId: listMyConversations
@@ -4890,6 +4922,14 @@ components:
           type: integer
           description: Maximum total free claims allowed across all products (0 = unlimited).
       required: [quota]
+
+    MaxOpenOrdersConfig:
+      type: object
+      properties:
+        limit:
+          type: integer
+          description: Maximum number of concurrent unpaid orders a buyer may hold (min 1).
+      required: [limit]
 
     StatsFunnel:
       type: object

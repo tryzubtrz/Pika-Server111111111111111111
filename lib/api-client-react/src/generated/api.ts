@@ -87,6 +87,7 @@ import type {
   ListFounders200,
   ListMyMessagesParams,
   ListProductsParams,
+  MaxOpenOrdersConfig,
   NewcomerQuotaConfig,
   NotificationsUpdate,
   Order,
@@ -6747,6 +6748,153 @@ export const useSetNewcomerQuota = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getSetNewcomerQuotaMutationOptions(options));
+    }
+
+export const getGetMaxOpenOrdersUrl = () => {
+
+
+
+
+  return `/api/settings/max-open-orders`
+}
+
+/**
+ * @summary Get the max concurrent open orders per buyer (main admin)
+ */
+export const getMaxOpenOrders = async ( options?: RequestInit): Promise<MaxOpenOrdersConfig> => {
+
+  return customFetch<MaxOpenOrdersConfig>(getGetMaxOpenOrdersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMaxOpenOrdersQueryKey = () => {
+    return [
+    `/api/settings/max-open-orders`
+    ] as const;
+    }
+
+
+export const getGetMaxOpenOrdersQueryOptions = <TData = Awaited<ReturnType<typeof getMaxOpenOrders>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMaxOpenOrders>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMaxOpenOrdersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMaxOpenOrders>>> = ({ signal }) => getMaxOpenOrders({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMaxOpenOrders>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMaxOpenOrdersQueryResult = NonNullable<Awaited<ReturnType<typeof getMaxOpenOrders>>>
+export type GetMaxOpenOrdersQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the max concurrent open orders per buyer (main admin)
+ */
+
+export function useGetMaxOpenOrders<TData = Awaited<ReturnType<typeof getMaxOpenOrders>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMaxOpenOrders>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetMaxOpenOrdersQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetMaxOpenOrdersUrl = () => {
+
+
+
+
+  return `/api/settings/max-open-orders`
+}
+
+/**
+ * @summary Update the max concurrent open orders per buyer (main admin)
+ */
+export const setMaxOpenOrders = async (maxOpenOrdersConfig: MaxOpenOrdersConfig, options?: RequestInit): Promise<MaxOpenOrdersConfig> => {
+
+  return customFetch<MaxOpenOrdersConfig>(getSetMaxOpenOrdersUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(maxOpenOrdersConfig)
+  }
+);}
+
+
+
+
+export const getSetMaxOpenOrdersMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setMaxOpenOrders>>, TError,{data: BodyType<MaxOpenOrdersConfig>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setMaxOpenOrders>>, TError,{data: BodyType<MaxOpenOrdersConfig>}, TContext> => {
+
+const mutationKey = ['setMaxOpenOrders'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setMaxOpenOrders>>, {data: BodyType<MaxOpenOrdersConfig>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  setMaxOpenOrders(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetMaxOpenOrdersMutationResult = NonNullable<Awaited<ReturnType<typeof setMaxOpenOrders>>>
+    export type SetMaxOpenOrdersMutationBody = BodyType<MaxOpenOrdersConfig>
+    export type SetMaxOpenOrdersMutationError = ErrorType<void>
+
+    /**
+ * @summary Update the max concurrent open orders per buyer (main admin)
+ */
+export const useSetMaxOpenOrders = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setMaxOpenOrders>>, TError,{data: BodyType<MaxOpenOrdersConfig>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof setMaxOpenOrders>>,
+        TError,
+        {data: BodyType<MaxOpenOrdersConfig>},
+        TContext
+      > => {
+      return useMutation(getSetMaxOpenOrdersMutationOptions(options));
     }
 
 export const getListMyConversationsUrl = () => {

@@ -1239,6 +1239,11 @@ export interface NewcomerQuotaConfig {
   quota: number;
 }
 
+export interface MaxOpenOrdersConfig {
+  /** Maximum number of concurrent unpaid orders a buyer may hold (min 1). */
+  limit: number;
+}
+
 export type StatsFunnelStages = {
   /** Unique product page visits (deduplicated per user per day). */
   views: number;
