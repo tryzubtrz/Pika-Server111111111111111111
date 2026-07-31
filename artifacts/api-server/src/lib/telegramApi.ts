@@ -36,6 +36,30 @@ async function loadBotConfig(): Promise<void> {
   }
   // Env fallbacks
   if (!_cachedToken) _cachedToken = process.env.TELEGRAM_BOT_TOKEN ?? null;
+
+  // If we have a token but still no username, fetch it from Telegram and persist it
+  if (_cachedToken && !_cachedBotUsername) {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${_cachedToken}/getMe`);
+      if (r.ok) {
+        const j = (await r.json()) as { ok: boolean; result?: { username?: string } };
+        if (j.ok && j.result?.username) {
+          _cachedBotUsername = j.result.username;
+          // Persist so future cold starts skip the extra request
+          await db
+            .insert(settingsTable)
+            .values({ key: "telegram_bot_username", value: _cachedBotUsername })
+            .onConflictDoUpdate({
+              target: settingsTable.key,
+              set: { value: _cachedBotUsername, updatedAt: new Date() },
+            });
+        }
+      }
+    } catch {
+      // Non-fatal — botLink just won't be included this time
+    }
+  }
+
   _cacheExpiry = Date.now() + CACHE_TTL_MS;
 }
 
