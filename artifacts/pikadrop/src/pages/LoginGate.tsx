@@ -186,7 +186,9 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
     // In Mini App context: show the usual "open in Telegram" splash (auth is
     // handled by the initData flow automatically — LoginGate only renders when
     // that flow hasn't resolved yet, e.g. restart needed).
-    if (isTelegramWebApp || restartNeeded) {
+    // NOTE: restartNeeded is ignored here for plain browsers — only actual
+    // Mini App sessions need the restart prompt.
+    if (isTelegramWebApp) {
       const title = restartNeeded ? t("login.restartTitle") : t("login.title");
       return (
         <SplashScreen>
@@ -531,7 +533,12 @@ function TelegramBotOTPFlow({
     }
   };
 
-  if (restartNeeded) {
+  // Only show the restart prompt when the user actually opened us inside the
+  // Telegram Mini App and initData is missing (Telegram bug / cold start).
+  // In a regular browser window.Telegram is undefined, so we never show it.
+  const isInsideTelegramMiniApp =
+    typeof window !== "undefined" && !!window.Telegram?.WebApp;
+  if (restartNeeded && isInsideTelegramMiniApp) {
     return (
       <div className="space-y-4 text-center">
         <p className="text-sm text-muted-foreground">{t("login.restartMessage")}</p>
