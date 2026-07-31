@@ -589,8 +589,7 @@ export type AuthModeValue = "telegram_only" | "email_only" | "both";
 
 /**
  * Get the current auth mode from DB.
- * Defaults to "telegram_only" if not configured — the system behaves exactly as
- * before this feature was added (backward-compatible).
+ * Defaults to "both" if not configured — allows login via Telegram and Email.
  */
 export async function getAuthMode(): Promise<AuthModeValue> {
   try {
@@ -599,11 +598,11 @@ export async function getAuthMode(): Promise<AuthModeValue> {
       .from(settingsTable)
       .where(eq(settingsTable.key, AUTH_MODE_SETTING_KEY));
     const val = row?.value;
-    if (val === "email_only" || val === "both") return val;
+    if (val === "telegram_only" || val === "email_only" || val === "both") return val;
   } catch {
     // ignore — fall through to default
   }
-  return "telegram_only";
+  return "both";
 }
 
 /** Persist the auth mode. Only main admin may call this. */

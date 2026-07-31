@@ -20,6 +20,11 @@ import {
   Mail,
   Send,
   Smartphone,
+  Copy,
+  CheckCircle2,
+  ExternalLink,
+  Bot,
+  Link,
 } from "lucide-react";
 import {
   useListConstructorModules,
@@ -1071,6 +1076,142 @@ function FoundersTab() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Mini App Setup Guide
+// ---------------------------------------------------------------------------
+function CopyRow({ label, value }: { label: string; value: string }) {
+  const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(value).then(() => {
+      setCopied(true);
+      toast({ description: `Скопійовано: ${label}` });
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  return (
+    <div className="space-y-1">
+      <p className="text-[10px] font-bold uppercase tracking-widest opacity-60">{label}</p>
+      <div className="flex items-center gap-2 bg-muted/40 rounded-xl px-3 py-2 border border-border/40">
+        <code className="flex-1 text-xs font-mono text-primary break-all">{value}</code>
+        <button
+          onClick={handleCopy}
+          className="shrink-0 text-muted-foreground hover:text-primary transition-colors"
+        >
+          {copied ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MiniAppSetupGuide({ botUsername }: { botUsername?: string }) {
+  const siteUrl = typeof window !== "undefined"
+    ? window.location.origin
+    : "https://your-site.com";
+  const webhookUrl = `${siteUrl}/api/telegram/webhook`;
+  const botLink = botUsername ? `https://t.me/${botUsername}` : "https://t.me/YOUR_BOT";
+
+  const steps = [
+    {
+      num: "1",
+      title: "Створи бота в BotFather",
+      desc: "Відкрий @BotFather в Telegram і надішли /newbot. Обери назву і username (закінчується на _bot).",
+      extra: (
+        <a
+          href="https://t.me/BotFather"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline mt-1"
+        >
+          <ExternalLink className="w-3 h-3" />
+          Відкрити @BotFather
+        </a>
+      ),
+    },
+    {
+      num: "2",
+      title: "Встав токен у налаштування",
+      desc: "Скопіюй токен, який дає BotFather (виглядає як 123456:ABCdef...), і встав вище в розділ «Конфігурація бота».",
+    },
+    {
+      num: "3",
+      title: "Підключи Mini App (Menu Button)",
+      desc: "В BotFather надішли /setmenubutton → обери свого бота → введи URL сайту:",
+      extra: <CopyRow label="Menu Button URL" value={siteUrl} />,
+    },
+    {
+      num: "4",
+      title: "Дозволь домен для Mini App",
+      desc: "В BotFather надішли /setdomain → обери бота → введи домен (без https://):",
+      extra: <CopyRow label="Домен" value={siteUrl.replace(/^https?:\/\//, "")} />,
+    },
+    {
+      num: "5",
+      title: "Webhook для сповіщень (опційно)",
+      desc: "Якщо хочеш отримувати повідомлення від бота у застосунку — встав цей URL у BotFather через /setwebhook або в налаштуваннях Bot API:",
+      extra: <CopyRow label="Webhook URL" value={webhookUrl} />,
+    },
+    {
+      num: "6",
+      title: "Готово! Перевір посилання на бота",
+      desc: "Відкрий бота в Telegram — внизу має з'явитися кнопка «Відкрити сайт».",
+      extra: botUsername ? (
+        <a
+          href={botLink}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline mt-1"
+        >
+          <ExternalLink className="w-3 h-3" />
+          Відкрити {botLink}
+        </a>
+      ) : (
+        <p className="text-[10px] text-muted-foreground mt-1">
+          Спочатку збережи username бота у розділі «Конфігурація бота» вище ↑
+        </p>
+      ),
+    },
+  ];
+
+  return (
+    <div className="rounded-2xl bg-card border border-border/50 overflow-hidden">
+      <div className="px-4 py-3 border-b border-border/30 flex items-center gap-3 bg-muted/30">
+        <Bot className="w-5 h-5 text-primary" />
+        <div className="flex-1">
+          <p className="font-bold text-sm uppercase tracking-widest">Підключення Mini App</p>
+        </div>
+        <div className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2 py-0.5">
+          <Link className="w-3 h-3 text-emerald-400" />
+          <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">Гайд</span>
+        </div>
+      </div>
+      <div className="p-4 space-y-1">
+        <p className="text-xs text-muted-foreground mb-3">
+          URL цього сайту автоматично визначено:
+        </p>
+        <CopyRow label="Адреса сайту" value={siteUrl} />
+        <div className="pt-3 space-y-4">
+          {steps.map((step) => (
+            <div key={step.num} className="flex gap-3">
+              <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center shrink-0 mt-0.5">
+                <span className="text-[10px] font-black text-primary">{step.num}</span>
+              </div>
+              <div className="flex-1 space-y-1.5">
+                <p className="text-sm font-semibold">{step.title}</p>
+                <p className="text-xs text-muted-foreground leading-relaxed">{step.desc}</p>
+                {step.extra}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PlatformTab() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -1411,6 +1552,9 @@ function PlatformTab() {
           </Button>
         </div>
       </div>
+
+      {/* Mini App Setup Guide */}
+      <MiniAppSetupGuide botUsername={platformSettings?.botUsername} />
     </div>
   );
 }

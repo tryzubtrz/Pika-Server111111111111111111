@@ -75,8 +75,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   const isDetailOrAdmin = location.startsWith("/product/") || location.startsWith("/admin");
 
+  // When not in Telegram, the fixed InstallBanner (≈52px) sits at top — push content down
+  const topBannerOffset = !isTelegram ? "pt-[52px]" : "";
+
   return (
-    <div className="min-h-[100dvh] w-full bg-background text-foreground flex flex-col pb-[72px]">
+    <div className={`min-h-[100dvh] w-full bg-background text-foreground flex flex-col pb-[72px] ${topBannerOffset}`}>
       {isTelegram && tgUser && !isDetailOrAdmin && (
         <UserHeader tgUser={tgUser} isOwner={!!tgUser.isOwner} />
       )}
