@@ -42,9 +42,12 @@ export function InstallBanner() {
 
   const handleInstall = async () => {
     if (canInstall) {
-      await prompt();
-      setVisible(false);
-      localStorage.setItem(DISMISS_KEY, Date.now().toString());
+      const accepted = await prompt();
+      if (accepted) {
+        setVisible(false);
+        localStorage.setItem(DISMISS_KEY, Date.now().toString());
+      }
+      return;
     } else if (isIOS) {
       toast({
         title: "Встановлення на iPhone",

@@ -36,6 +36,17 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
+    <!-- Capture PWA install prompt BEFORE React mounts so it's never missed -->
+    <script>
+      window.__pwaInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function(e) {
+        e.preventDefault();
+        window.__pwaInstallPrompt = e;
+        // Notify React hook if it's already listening
+        window.dispatchEvent(new Event('pwa-prompt-ready'));
+      });
+    </script>
+
     <!-- Service Worker registration -->
     <script>
       if ('serviceWorker' in navigator) {

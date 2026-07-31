@@ -887,8 +887,9 @@ export default function Profile() {
 
   const handleInstall = async () => {
     if (canInstall) {
-      await prompt();
-      toast({ description: "Застосунок встановлюється..." });
+      const accepted = await prompt();
+      if (accepted) toast({ description: "✅ PikaDrop встановлено на головний екран!" });
+      return;
     } else if (isIOS) {
       toast({
         title: "Встановлення на iPhone",
