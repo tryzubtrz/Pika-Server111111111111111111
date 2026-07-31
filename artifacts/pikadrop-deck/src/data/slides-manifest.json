@@ -1,0 +1,50 @@
+[
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567801",
+    "position": 1,
+    "filepath": "src/pages/slides/Slide1Title.tsx",
+    "title": "PikaDrop",
+    "description": "Title slide — product name, tagline, and framing",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567802",
+    "position": 2,
+    "filepath": "src/pages/slides/Slide2Problem.tsx",
+    "title": "The Problem",
+    "description": "Merch drops are forgettable — no excitement, no city exploration, no community",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567803",
+    "position": 3,
+    "filepath": "src/pages/slides/Slide3HowItWorks.tsx",
+    "title": "How It Works",
+    "description": "4-step flow: spot, pay to reveal, go find, pick up",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567804",
+    "position": 4,
+    "filepath": "src/pages/slides/Slide4Features.tsx",
+    "title": "Key Features",
+    "description": "Crypto payments, 8 languages, referrals, admin panel, Telegram bot, internal wallet",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567805",
+    "position": 5,
+    "filepath": "src/pages/slides/Slide5TechStack.tsx",
+    "title": "Tech Stack",
+    "description": "React + Vite, Express 5, Drizzle ORM, PostgreSQL, OpenAPI → Orval codegen, Telegram Mini App",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567806",
+    "position": 6,
+    "filepath": "src/pages/slides/Slide6Closing.tsx",
+    "title": "Built for Fans",
+    "description": "Closing slide — Mystery. Location. Community.",
+    "speakerNotes": ""
+  }
+]

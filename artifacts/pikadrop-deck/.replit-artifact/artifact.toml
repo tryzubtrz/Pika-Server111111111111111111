@@ -1,0 +1,31 @@
+kind = "slides"
+previewPath = "/pikadrop-deck/"
+title = "PikaDrop Deck"
+version = "1.0.0"
+id = "artifacts/pikadrop-deck"
+router = "path"
+
+[[integratedSkills]]
+name = "slides"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/pikadrop-deck/" ]
+localPort = 23589
+
+[services.development]
+run = "pnpm --filter @workspace/pikadrop-deck run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/pikadrop-deck", "run", "build" ]
+publicDir = "artifacts/pikadrop-deck/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23589"
+BASE_PATH = "/pikadrop-deck/"

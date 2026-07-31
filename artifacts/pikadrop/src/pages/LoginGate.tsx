@@ -1,0 +1,402 @@
+import React, { useEffect, useState } from "react";
+import { Lock, Loader2, RefreshCw, Mail, Eye, EyeOff, AlertCircle, CheckCircle } from "lucide-react";
+import { useI18n } from "../lib/i18n";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useQueryClient } from "@tanstack/react-query";
+import { getGetUserSessionQueryKey } from "@workspace/api-client-react";
+
+type AuthMode = "telegram_only" | "email_only" | "both";
+type EmailTab = "login" | "register" | "telegram";
+type RegStep = "email" | "verify";
+type ForgotStep = "form" | "sent";
+
+interface LoginGateProps {
+  loading?: boolean;
+  restartNeeded?: boolean;
+}
+
+function apiBase() {
+  return `${import.meta.env.BASE_URL}api`.replace(/\/+/g, "/").replace(":/", "://");
+}
+
+async function apiFetch(path: string, body: unknown) {
+  const res = await fetch(`${apiBase()}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "include",
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
+
+export default function LoginGate({ loading = false, restartNeeded = false }: LoginGateProps) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+
+  const [authMode, setAuthMode] = useState<AuthMode | null>(null);
+  const [activeTab, setActiveTab] = useState<EmailTab>("login");
+  const [regStep, setRegStep] = useState<RegStep>("email");
+  const [forgotStep, setForgotStep] = useState<ForgotStep | null>(null);
+
+  // Shared form state
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
+  const [age, setAge] = useState("");
+  const [code, setCode] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [pendingEmail, setPendingEmail] = useState("");
+
+  useEffect(() => {
+    fetch(`${apiBase()}/auth/mode`, { credentials: "include" })
+      .then((r) => r.json())
+      .then((d) => setAuthMode((d as { authMode: AuthMode }).authMode ?? "telegram_only"))
+      .catch(() => setAuthMode("telegram_only"));
+  }, []);
+
+  function invalidateSession() {
+    void qc.invalidateQueries({ queryKey: getGetUserSessionQueryKey() });
+  }
+
+  // ── Login form ────────────────────────────────────────────────────────────
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      const { ok, data } = await apiFetch("/auth/email-login", { email, password });
+      if (!ok) {
+        const code = (data as { code?: string }).code;
+        if (code === "not_verified") setError(t("email.notVerified"));
+        else if (code === "banned") setError(t("email.banned"));
+        else setError(t("email.loginError"));
+        return;
+      }
+      invalidateSession();
+    } catch {
+      setError(t("email.genericError"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ── Register step 1: send code ────────────────────────────────────────────
+  async function handleSendCode(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      const { ok, data } = await apiFetch("/auth/register", { email });
+      if (!ok) {
+        const code = (data as { code?: string }).code;
+        if (code === "already_exists") setError(t("email.alreadyExists"));
+        else setError(t("email.genericError"));
+        return;
+      }
+      setPendingEmail(email);
+      setRegStep("verify");
+    } catch {
+      setError(t("email.genericError"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ── Register step 2: verify code + complete profile ───────────────────────
+  async function handleVerify(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    if (password.length < 8) { setError(t("email.passwordMin")); return; }
+    if (password !== confirmPw) { setError(t("email.passwordMismatch")); return; }
+    if (!displayName.trim()) { setError(t("email.displayName")); return; }
+    setSubmitting(true);
+    try {
+      const ageNum = parseInt(age, 10);
+      const { ok, data } = await apiFetch("/auth/verify-email", {
+        email: pendingEmail,
+        code,
+        displayName: displayName.trim(),
+        username: username.trim() || undefined,
+        age: !isNaN(ageNum) && ageNum > 0 ? ageNum : undefined,
+        password,
+      });
+      if (!ok) {
+        const errCode = (data as { code?: string }).code;
+        if (errCode === "wrong_code") setError(t("email.wrongCode"));
+        else if (errCode === "expired") setError(t("email.expired"));
+        else setError(t("email.genericError"));
+        return;
+      }
+      invalidateSession();
+    } catch {
+      setError(t("email.genericError"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ── Forgot password ───────────────────────────────────────────────────────
+  async function handleForgot(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      await apiFetch("/auth/forgot-password", { email });
+      setForgotStep("sent");
+    } catch {
+      setError(t("email.genericError"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const isEmailMode = authMode === "email_only" || authMode === "both";
+  const isTelegramMode = authMode === "telegram_only" || authMode === "both";
+  const hasBothModes = authMode === "both";
+
+  // ── Telegram-only loading / waiting screen ────────────────────────────────
+  if (loading || authMode === null) {
+    return <SplashScreen><Loader2 className="h-10 w-10 text-primary animate-spin" /></SplashScreen>;
+  }
+
+  // ── Telegram-only mode (original behaviour) ───────────────────────────────
+  if (authMode === "telegram_only") {
+    const title = restartNeeded ? t("login.restartTitle") : t("login.title");
+    return (
+      <SplashScreen>
+        <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-primary/40 bg-primary/10">
+          {restartNeeded ? <RefreshCw className="h-10 w-10 text-primary" /> : <Lock className="h-10 w-10 text-primary" />}
+        </div>
+        <div className="space-y-2 text-center">
+          <h1 className="text-3xl font-display font-black tracking-tight bg-gradient-to-br from-primary via-primary to-fuchsia-400 bg-clip-text text-transparent">
+            {title}
+          </h1>
+          <p className="text-muted-foreground">
+            {restartNeeded ? t("login.restartMessage") : t("login.message")}
+          </p>
+        </div>
+        {restartNeeded ? (
+          <Button variant="outline" className="rounded-2xl gap-2" onClick={() => window.location.reload()}>
+            <RefreshCw className="w-4 h-4" /> {t("login.restartButton")}
+          </Button>
+        ) : (
+          <div className="w-full rounded-2xl border border-border/50 bg-card/40 backdrop-blur-xl px-4 py-3">
+            <p className="text-[11px] font-mono uppercase tracking-widest text-muted-foreground">{t("login.hint")}</p>
+          </div>
+        )}
+      </SplashScreen>
+    );
+  }
+
+  // ── Email or Both mode ────────────────────────────────────────────────────
+  return (
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-center p-6 overflow-hidden bg-background text-foreground">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 h-[400px] w-[400px] rounded-full bg-primary/20 blur-[120px]" />
+      </div>
+      <div className="relative z-10 w-full max-w-sm space-y-5 animate-in fade-in zoom-in duration-500">
+        <div className="flex flex-col items-center gap-3">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-primary/40 bg-primary/10">
+            <Mail className="h-8 w-8 text-primary" />
+          </div>
+          <h1 className="text-2xl font-black tracking-tight">PikaDrop</h1>
+        </div>
+
+        {/* Tab bar for "both" mode */}
+        {hasBothModes && (
+          <div className="flex rounded-xl border border-border overflow-hidden">
+            <button
+              className={`flex-1 py-2 text-sm font-medium transition-colors ${activeTab === "telegram" ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground"}`}
+              onClick={() => { setActiveTab("telegram"); setForgotStep(null); setError(""); }}
+            >
+              {t("email.tgTab")}
+            </button>
+            <button
+              className={`flex-1 py-2 text-sm font-medium transition-colors ${activeTab !== "telegram" ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground"}`}
+              onClick={() => { setActiveTab("login"); setForgotStep(null); setError(""); }}
+            >
+              {t("email.emailTab")}
+            </button>
+          </div>
+        )}
+
+        {/* Telegram tab content in "both" mode */}
+        {hasBothModes && activeTab === "telegram" ? (
+          <div className="space-y-4 text-center">
+            {restartNeeded ? (
+              <>
+                <p className="text-sm text-muted-foreground">{t("login.restartMessage")}</p>
+                <Button variant="outline" className="w-full gap-2" onClick={() => window.location.reload()}>
+                  <RefreshCw className="w-4 h-4" /> {t("login.restartButton")}
+                </Button>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">{t("login.message")}</p>
+            )}
+          </div>
+        ) : null}
+
+        {/* Forgot password flow */}
+        {hasBothModes && activeTab === "telegram" ? null : forgotStep !== null ? (
+          forgotStep === "sent" ? (
+            <div className="space-y-4 text-center">
+              <CheckCircle className="mx-auto h-12 w-12 text-green-500" />
+              <p className="text-sm text-muted-foreground">{t("email.resetSent")}</p>
+              <Button variant="outline" className="w-full" onClick={() => { setForgotStep(null); setError(""); }}>
+                {t("email.backToEmail")}
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={handleForgot} className="space-y-4">
+              <p className="text-sm text-muted-foreground">{t("email.forgotPassword")}</p>
+              <div className="space-y-1">
+                <Label>{t("email.emailLabel")}</Label>
+                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" />
+              </div>
+              <ErrorBox msg={error} />
+              <Button type="submit" className="w-full" disabled={submitting}>{submitting ? t("email.loading") : t("email.sendReset")}</Button>
+              <button type="button" className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors" onClick={() => { setForgotStep(null); setError(""); }}>
+                {t("email.backToEmail")}
+              </button>
+            </form>
+          )
+        ) : isEmailMode && activeTab === "login" ? (
+          /* ── Login form ─────────────────────────────────────────── */
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div className="space-y-1">
+              <Label>{t("email.emailLabel")}</Label>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" autoComplete="email" />
+            </div>
+            <div className="space-y-1">
+              <Label>{t("email.password")}</Label>
+              <PasswordInput value={password} onChange={setPassword} show={showPw} onToggle={() => setShowPw((p) => !p)} t={t} />
+            </div>
+            <ErrorBox msg={error} />
+            <Button type="submit" className="w-full" disabled={submitting}>{submitting ? t("email.loading") : t("email.signIn")}</Button>
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <button type="button" className="hover:text-foreground transition-colors" onClick={() => { setForgotStep("form"); setError(""); }}>{t("email.forgotPassword")}</button>
+              <button type="button" className="hover:text-foreground transition-colors" onClick={() => { setActiveTab("register"); setRegStep("email"); setError(""); }}>{t("email.noAccount")}</button>
+            </div>
+          </form>
+        ) : isEmailMode && activeTab === "register" && regStep === "email" ? (
+          /* ── Register step 1: email ─────────────────────────────── */
+          <form onSubmit={handleSendCode} className="space-y-4">
+            <div className="space-y-1">
+              <Label>{t("email.emailLabel")}</Label>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" autoComplete="email" />
+            </div>
+            <ErrorBox msg={error} />
+            <Button type="submit" className="w-full" disabled={submitting}>{submitting ? t("email.loading") : t("email.sendCode")}</Button>
+            <div className="text-center text-xs text-muted-foreground">
+              <button type="button" className="hover:text-foreground transition-colors" onClick={() => { setActiveTab("login"); setError(""); }}>{t("email.alreadyHaveAccount")}</button>
+            </div>
+          </form>
+        ) : isEmailMode && activeTab === "register" && regStep === "verify" ? (
+          /* ── Register step 2: verify + profile ──────────────────── */
+          <form onSubmit={handleVerify} className="space-y-4">
+            <p className="text-xs text-muted-foreground text-center">{t("email.codeHint")}</p>
+            <div className="space-y-1">
+              <Label>{t("email.codeLabel")}</Label>
+              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("email.codePlaceholder")} required maxLength={6} inputMode="numeric" />
+            </div>
+            <div className="space-y-1">
+              <Label>{t("email.displayName")}</Label>
+              <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} required placeholder="Your Name" />
+            </div>
+            <div className="space-y-1">
+              <Label>{t("email.username")}</Label>
+              <Input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="@handle" />
+            </div>
+            <div className="space-y-1">
+              <Label>{t("email.age")}</Label>
+              <Input type="number" min={13} max={120} value={age} onChange={(e) => setAge(e.target.value)} placeholder="18" inputMode="numeric" />
+            </div>
+            <div className="space-y-1">
+              <Label>{t("email.password")}</Label>
+              <PasswordInput value={password} onChange={setPassword} show={showPw} onToggle={() => setShowPw((p) => !p)} t={t} />
+            </div>
+            <div className="space-y-1">
+              <Label>{t("email.confirmPassword")}</Label>
+              <Input type={showPw ? "text" : "password"} value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} required placeholder={t("email.confirmPassword")} />
+            </div>
+            <ErrorBox msg={error} />
+            <Button type="submit" className="w-full" disabled={submitting}>{submitting ? t("email.loading") : t("email.verify")}</Button>
+            <button type="button" className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors" onClick={() => { setRegStep("email"); setError(""); }}>
+              {t("email.backToEmail")}
+            </button>
+          </form>
+        ) : null}
+
+        {/* Telegram hint in both mode */}
+        {hasBothModes && restartNeeded && (
+          <p className="text-xs text-center text-muted-foreground">{t("email.tgHint")}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SplashScreen({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-center p-6 overflow-hidden bg-background text-foreground">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 h-[400px] w-[400px] rounded-full bg-primary/20 blur-[120px]" />
+      </div>
+      <div className="relative z-10 w-full max-w-sm flex flex-col items-center text-center gap-6 animate-in fade-in zoom-in duration-500">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function PasswordInput({
+  value,
+  onChange,
+  show,
+  onToggle,
+  t,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  show: boolean;
+  onToggle: () => void;
+  t: (key: string) => string;
+}) {
+  return (
+    <div className="relative">
+      <Input
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        required
+        minLength={8}
+        placeholder={t("email.passwordMin")}
+        autoComplete="new-password"
+      />
+      <button
+        type="button"
+        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+        onClick={onToggle}
+      >
+        {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </button>
+    </div>
+  );
+}
+
+function ErrorBox({ msg }: { msg: string }) {
+  if (!msg) return null;
+  return (
+    <div className="flex items-center gap-2 p-3 rounded-xl bg-destructive/10 text-destructive text-sm">
+      <AlertCircle className="w-4 h-4 shrink-0" />
+      <span>{msg}</span>
+    </div>
+  );
+}

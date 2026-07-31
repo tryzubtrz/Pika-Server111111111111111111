@@ -1,5 +1,13 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { registerBotCommands } from "./lib/adminPassword";
+import { setTelegramWebhook } from "./lib/telegramPayments";
+import { seedReceivingAddressFromEnv } from "./lib/tonPayments";
+import { startTonPaymentPoller } from "./lib/tonPoller";
+import { seedTronReceivingAddressFromEnv } from "./lib/tronPayments";
+import { startTronPaymentPoller } from "./lib/tronPoller";
+import { startScheduledPublishPoller } from "./lib/scheduledPublish";
+import { startPickupPoller } from "./lib/pickupPoller";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +30,14 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  void setTelegramWebhook();
+  void registerBotCommands();
+  void (async () => {
+    await seedReceivingAddressFromEnv();
+    startTonPaymentPoller();
+    await seedTronReceivingAddressFromEnv();
+    startTronPaymentPoller();
+  })();
+  startScheduledPublishPoller();
+  startPickupPoller();
 });

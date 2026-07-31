@@ -3,14 +3,856 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: PikaDrop API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: locations
+    description: Countries, cities, districts
+  - name: products
+    description: Mystery drop products
+  - name: reviews
+    description: Product reviews
+  - name: stats
+    description: Admin statistics
+  - name: auth
+    description: Admin authentication
+  - name: orders
+    description: Purchase history
+  - name: me
+    description: Current Telegram user (purchases, referrals)
+  - name: users
+    description: Registered Telegram users
+  - name: admin-accounts
+    description: Admin account management
+  - name: placements
+    description: Field placements by location admins
+  - name: delivery
+    description: Delivery order requests
+  - name: leaderboard
+    description: Hunter leaderboard and achievement badges
+  - name: settings
+    description: Shop branding, wallet addresses, referral config
+  - name: Storage
+    description: Object storage upload and serving endpoints.
 paths:
+  /admin/login:
+    post:
+      operationId: adminLogin
+      tags: [auth]
+      summary: Log in to the admin panel with a password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginInput"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          description: Invalid password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "403":
+          description: Sub-admin account locked after too many failed attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+
+  /admin/captcha:
+    get:
+      operationId: getAdminCaptcha
+      tags: [auth]
+      summary: Get a CAPTCHA challenge (SVG + stateless token) for the admin login
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptchaChallenge"
+
+  /admin/logout:
+    post:
+      operationId: adminLogout
+      tags: [auth]
+      summary: Log out of the admin panel
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+
+  /admin/session:
+    get:
+      operationId: getAdminSession
+      tags: [auth]
+      summary: Check current admin session status
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+
+  /admin/otp-eligible:
+    post:
+      operationId: checkAdminOtpEligible
+      tags: [admin-accounts]
+      summary: Check whether the calling Telegram user is registered as a sub-admin (for OTP login eligibility)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestOtpInput"
+      responses:
+        "200":
+          description: Eligibility result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eligible]
+                properties:
+                  eligible:
+                    type: boolean
+
+  /admin/request-otp:
+    post:
+      operationId: requestAdminOtp
+      tags: [admin-accounts]
+      summary: Request a one-time password sent via Telegram DM (sub-admin OTP login)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestOtpInput"
+      responses:
+        "200":
+          description: OTP generated and sent via Telegram DM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestOtpResponse"
+        "403":
+          description: Not a registered sub-admin or account is disabled
+        "429":
+          description: OTP already sent recently or account locked for too many failures
+
+  /admin/generate-otp:
+    post:
+      operationId: generateAdminOtp
+      tags: [admin-accounts]
+      summary: Generate a one-time admin login code in-app (registered sub-admins, via Mini App)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestOtpInput"
+      responses:
+        "200":
+          description: OTP generated — shown in-app
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [password, expiresAt]
+                properties:
+                  password:
+                    type: string
+                    description: 6-digit one-time login code
+                  expiresAt:
+                    type: string
+                    format: date-time
+        "403":
+          description: Not a registered sub-admin or account is disabled
+        "429":
+          description: OTP already issued recently or account locked
+
+  /admin/verify-otp:
+    post:
+      operationId: verifyAdminOtp
+      tags: [admin-accounts]
+      summary: Verify a one-time password and open an admin session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyOtpInput"
+      responses:
+        "200":
+          description: OTP accepted — admin session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          description: Wrong or expired OTP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "403":
+          description: Account locked after too many failed OTP attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+
+  /auth/telegram:
+    post:
+      operationId: telegramLogin
+      tags: [auth]
+      summary: Authenticate using Telegram WebApp initData
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TelegramLoginInput"
+      responses:
+        "200":
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSession"
+        "401":
+          description: Invalid Telegram initData
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSession"
+
+  /auth/me:
+    get:
+      operationId: getUserSession
+      tags: [auth]
+      summary: Check current Telegram user session status
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSession"
+
+  /auth/owner/generate-password:
+    post:
+      operationId: generateOwnerPassword
+      tags: [auth]
+      summary: Generate a one-time admin password (owner only, via Mini App)
+      responses:
+        "200":
+          description: OTP generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnerPasswordResponse"
+        "403":
+          description: Not the owner
+
+  /auth/logout:
+    post:
+      operationId: userLogout
+      tags: [auth]
+      summary: Log out the current user session (Telegram or email)
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSession"
+
+  /auth/mode:
+    get:
+      operationId: getAuthMode
+      tags: [auth]
+      summary: Get the current authentication mode (public)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthMode"
+
+  /auth/register:
+    post:
+      operationId: registerEmail
+      tags: [auth]
+      summary: Send an email verification code to start registration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailRegisterInput"
+      responses:
+        "200":
+          description: Code sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent:
+                    type: boolean
+                  codeForDev:
+                    type: string
+                    nullable: true
+                required: [sent]
+        "409":
+          description: Email already registered
+
+  /auth/verify-email:
+    post:
+      operationId: verifyEmail
+      tags: [auth]
+      summary: Verify the code and complete registration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailVerifyInput"
+      responses:
+        "200":
+          description: Account created and session started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSession"
+        "400":
+          description: Wrong or expired code
+
+  /auth/email-login:
+    post:
+      operationId: emailLogin
+      tags: [auth]
+      summary: Log in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailLoginInput"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSession"
+        "401":
+          description: Wrong credentials
+
+  /auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      tags: [auth]
+      summary: Send a password-reset link to the given email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordInput"
+      responses:
+        "200":
+          description: Always 200 (anti-enumeration)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent:
+                    type: boolean
+                required: [sent]
+
+  /auth/reset-password:
+    post:
+      operationId: resetPassword
+      tags: [auth]
+      summary: Apply a new password using the token from the reset email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordInput"
+      responses:
+        "200":
+          description: Password reset successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                required: [ok]
+        "400":
+          description: Invalid or expired token
+
+  /settings/auth-mode:
+    get:
+      operationId: getAuthModeSetting
+      tags: [settings]
+      summary: Get the auth mode setting (main admin only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthMode"
+    patch:
+      operationId: setAuthModeSetting
+      tags: [settings]
+      summary: Update the auth mode (main admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthMode"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthMode"
+
+  /orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      summary: List all purchase orders (admin only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List all registered Telegram users (admin only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserRecord"
+
+  /users/{telegramId}/orders:
+    get:
+      operationId: listUserOrders
+      tags: [users]
+      summary: List all purchases for a single user (admin only)
+      parameters:
+        - in: path
+          name: telegramId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Purchase"
+
+  /users/{telegramId}/ban:
+    patch:
+      operationId: banUser
+      tags: [users]
+      summary: Ban a user (admin only)
+      parameters:
+        - in: path
+          name: telegramId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BanUserInput"
+      responses:
+        "200":
+          description: User banned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BanResult"
+
+  /users/{telegramId}/unban:
+    patch:
+      operationId: unbanUser
+      tags: [users]
+      summary: Unban a user (admin only)
+      parameters:
+        - in: path
+          name: telegramId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User unbanned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BanResult"
+
+  /users/{telegramId}/relink:
+    post:
+      operationId: adminRelinkUser
+      tags: [users]
+      summary: Reassign a user account to a different Telegram ID (main admin only)
+      parameters:
+        - in: path
+          name: telegramId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminRelinkInput"
+      responses:
+        "200":
+          description: Telegram ID updated
+        "400":
+          description: New Telegram ID already in use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin-accounts:
+    get:
+      operationId: listAdminAccounts
+      tags: [admin-accounts]
+      summary: List sub-admin accounts (main admin only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminAccount"
+    post:
+      operationId: createAdminAccount
+      tags: [admin-accounts]
+      summary: Create a new sub-admin account (main admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAdminAccountInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccount"
+        "409":
+          description: Username already exists
+
+  /admin-accounts/{id}:
+    patch:
+      operationId: updateAdminAccount
+      tags: [admin-accounts]
+      summary: Enable or disable a sub-admin account (main admin only)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAdminAccountInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccount"
+    delete:
+      operationId: deleteAdminAccount
+      tags: [admin-accounts]
+      summary: Delete a sub-admin account (main admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+
+  /placements:
+    get:
+      operationId: listMyPlacements
+      tags: [placements]
+      summary: List own placements (location admin) with full location detail
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Placement"
+    post:
+      operationId: createPlacement
+      tags: [placements]
+      summary: Create a field placement (location admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlacementInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Placement"
+
+  /placements/pending:
+    get:
+      operationId: listPendingPlacements
+      tags: [placements]
+      summary: List placements awaiting description (sales admin) — location fields stripped
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PendingPlacement"
+
+  /placements/{id}:
+    patch:
+      operationId: updatePlacement
+      tags: [placements]
+      summary: Update an own placement (location admin); resubmits a rework-flagged item
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlacementUpdateInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Placement"
+    delete:
+      operationId: deletePlacement
+      tags: [placements]
+      summary: Delete an own unpublished placement (location admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Deleted
+
+  /products/{id}/publish:
+    post:
+      operationId: publishProduct
+      tags: [placements]
+      summary: Add description and price to a placement and publish it (sales admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishProductInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+
+  /products/{id}/rework:
+    post:
+      operationId: reworkProduct
+      tags: [placements]
+      summary: Send a placement back to its location admin with a comment (sales admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReworkInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /storage/uploads/request-url:
+    post:
+      tags: [Storage]
+      operationId: requestUploadUrl
+      summary: Request a presigned URL for file upload (user or admin)
+      description: |
+        Returns a presigned GCS URL for direct upload. The client sends JSON
+        metadata here, then uploads the file directly to the returned URL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadUrlRequest'
+      responses:
+        '200':
+          description: Presigned upload URL generated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadUrlResponse'
+        '400':
+          description: Missing or invalid required fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Failed to generate upload URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /storage/public-objects/{filePath}:
+    get:
+      tags: [Storage]
+      operationId: getPublicObject
+      summary: Serve a public asset from PUBLIC_OBJECT_SEARCH_PATHS
+      parameters:
+        - name: filePath
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Relative file path within the public search paths.
+      responses:
+        '200':
+          description: Object content streamed with correct Content-Type.
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: File not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Failed to serve public object.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /storage/objects/{objectPath}:
+    get:
+      tags: [Storage]
+      operationId: getStorageObject
+      summary: Serve an object entity from PRIVATE_OBJECT_DIR
+      parameters:
+        - name: objectPath
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Object path within the private object dir (e.g. `uploads/some-uuid`).
+      responses:
+        '200':
+          description: Object content streamed with correct Content-Type.
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Object not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Failed to serve object.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
   /healthz:
     get:
       operationId: healthCheck
@@ -24,7 +866,2071 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /countries:
+    get:
+      operationId: listCountries
+      tags: [locations]
+      summary: List countries (alphabetical)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Country"
+    post:
+      operationId: createCountry
+      tags: [locations]
+      summary: Create a country
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CountryInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Country"
+
+  /countries/{id}:
+    patch:
+      operationId: updateCountry
+      tags: [locations]
+      summary: Update a country
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CountryInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Country"
+    delete:
+      operationId: deleteCountry
+      tags: [locations]
+      summary: Delete a country
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Deleted
+
+  /cities:
+    get:
+      operationId: listCities
+      tags: [locations]
+      summary: List cities, optionally filtered by country
+      parameters:
+        - name: countryId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/City"
+    post:
+      operationId: createCity
+      tags: [locations]
+      summary: Create a city
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CityInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/City"
+
+  /cities/{id}:
+    patch:
+      operationId: updateCity
+      tags: [locations]
+      summary: Update a city
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CityInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/City"
+    delete:
+      operationId: deleteCity
+      tags: [locations]
+      summary: Delete a city
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Deleted
+
+  /districts:
+    get:
+      operationId: listDistricts
+      tags: [locations]
+      summary: List districts, optionally filtered by city
+      parameters:
+        - name: cityId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/District"
+    post:
+      operationId: createDistrict
+      tags: [locations]
+      summary: Create a district
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DistrictInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/District"
+
+  /districts/{id}:
+    patch:
+      operationId: updateDistrict
+      tags: [locations]
+      summary: Update a district
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DistrictInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/District"
+    delete:
+      operationId: deleteDistrict
+      tags: [locations]
+      summary: Delete a district
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Deleted
+
+  /delivery-requests/my:
+    get:
+      operationId: listMyDeliveryRequests
+      tags: [delivery]
+      summary: List delivery requests for the authenticated buyer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeliveryRequest"
+
+  /delivery-requests:
+    get:
+      operationId: listDeliveryRequests
+      tags: [delivery]
+      summary: List all delivery requests (sales admin or main admin)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeliveryRequest"
+    post:
+      operationId: createDeliveryRequest
+      tags: [delivery]
+      summary: Submit a delivery order request (authenticated Telegram user)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDeliveryRequestInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryRequest"
+        "409":
+          description: Already has an active request for this product
+
+  /delivery-requests/{id}:
+    patch:
+      operationId: updateDeliveryRequest
+      tags: [delivery]
+      summary: Update delivery request status (sales admin or main admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDeliveryRequestInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryRequest"
+        "404":
+          description: Not found
+
+  /products:
+    get:
+      operationId: listProducts
+      tags: [products]
+      summary: List products with optional filters
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: countryId
+          in: query
+          schema:
+            type: integer
+        - name: cityId
+          in: query
+          schema:
+            type: integer
+        - name: districtId
+          in: query
+          schema:
+            type: integer
+        - name: minPrice
+          in: query
+          schema:
+            type: number
+        - name: maxPrice
+          in: query
+          schema:
+            type: number
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [newest, price_asc, price_desc, popular]
+        - name: activeOnly
+          in: query
+          schema:
+            type: boolean
+        - name: lat
+          in: query
+          schema:
+            type: number
+          description: User latitude for nearby distance computation
+        - name: lng
+          in: query
+          schema:
+            type: number
+          description: User longitude for nearby distance computation
+        - name: radiusM
+          in: query
+          schema:
+            type: integer
+          description: Filter to products within this radius in metres (requires lat+lng)
+        - name: includeTeaser
+          in: query
+          schema:
+            type: boolean
+          description: When true, also include upcoming scheduled drops as teaser products (blurred in UI). Buyer-facing only; ignored for admin sessions.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+    post:
+      operationId: createProduct
+      tags: [products]
+      summary: Create a product (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+
+  /products/{id}:
+    get:
+      operationId: getProduct
+      tags: [products]
+      summary: Get a product by id
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+    patch:
+      operationId: updateProduct
+      tags: [products]
+      summary: Update a product (admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+    delete:
+      operationId: deleteProduct
+      tags: [products]
+      summary: Delete a product (admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "204":
+          description: Deleted
+
+  /products/{id}/duplicate:
+    post:
+      operationId: duplicateProduct
+      tags: [products]
+      summary: Duplicate a product (admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+
+  /products/{id}/clone:
+    post:
+      operationId: cloneProduct
+      tags: [products]
+      summary: Clone a product as a template — resets qty to 1 and clears location fields (admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "404":
+          description: Product not found
+
+  /products/{id}/create-invoice:
+    post:
+      operationId: createProductInvoice
+      tags: [products]
+      summary: Create a Telegram Payments invoice link for one unit of a product
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseInput"
+      responses:
+        "200":
+          description: Invoice link created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateInvoiceResponse"
+        "409":
+          description: Sold out
+
+  /products/{id}/create-crypto-invoice:
+    post:
+      operationId: createProductCryptoInvoice
+      tags: [products]
+      summary: Start a direct on-chain TON USDT payment for one unit of a product
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseInput"
+      responses:
+        "200":
+          description: TON payment instructions created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateCryptoInvoiceResponse"
+        "409":
+          description: Sold out
+
+  /products/{id}/pay-with-balance:
+    post:
+      operationId: payWithBalance
+      tags: [products]
+      summary: Buy one unit of a product using the wallet USD balance
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseInput"
+      responses:
+        "200":
+          description: Purchase completed from balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalancePurchaseResult"
+        "402":
+          description: Insufficient balance
+        "409":
+          description: Sold out
+
+  /products/{id}/claim-free:
+    post:
+      operationId: claimFreeProduct
+      tags: [products]
+      summary: Claim a newcomer free drop (first-time buyer only, once per user)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "201":
+          description: Drop claimed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "403":
+          description: Not a newcomer (already has orders) or feature disabled
+        "409":
+          description: Already claimed or sold out
+
+  /crypto-payments/{code}:
+    get:
+      operationId: getCryptoPaymentStatus
+      tags: [products]
+      summary: Poll the status of a pending TON payment by its code
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CryptoPaymentStatusResponse"
+        "404":
+          description: Not found
+
+  /crypto-payments/{code}/extend:
+    post:
+      operationId: extendCryptoInvoice
+      tags: [products]
+      summary: Re-open an expired (unpaid) crypto invoice with a fresh payment window
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Invoice re-opened with a new expiry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateCryptoInvoiceResponse"
+        "403":
+          description: Not the owner of this invoice
+        "404":
+          description: Invoice not found
+        "409":
+          description: Invoice already paid, or product no longer available
+        "429":
+          description: Too many pending invoices / rate limited
+
+  /settings/features:
+    get:
+      operationId: listFeatures
+      tags: [settings]
+      summary: List all feature flags with their current state (main admin only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Feature"
+
+  /settings/features/{key}:
+    patch:
+      operationId: setFeature
+      tags: [settings]
+      summary: Enable or disable a feature flag (main admin only)
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeatureUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feature"
+        "404":
+          description: Unknown feature key
+
+  /admin/broadcast:
+    post:
+      operationId: sendBroadcast
+      tags: [admin]
+      summary: Send a Telegram message to all subscribed users or a specific user (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BroadcastRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BroadcastResult"
+        "403":
+          description: Feature disabled
+
+  /settings/shop:
+    get:
+      operationId: getShopSettings
+      tags: [settings]
+      summary: Public shop branding (name, logo, colors). No auth required.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShopSettings"
+    put:
+      operationId: updateShopSettings
+      tags: [settings]
+      summary: Update shop branding. Main admin only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShopSettingsInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShopSettings"
+
+  /leaderboard:
+    get:
+      operationId: getLeaderboard
+      tags: [leaderboard]
+      summary: Top hunters by paid order count; includes calling user rank
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaderboardResponse"
+
+  /me/badges:
+    get:
+      operationId: getMyBadges
+      tags: [me]
+      summary: Achievement badges earned by the calling user
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BadgesResponse"
+
+  /me/notifications:
+    patch:
+      operationId: updateMyNotifications
+      tags: [me]
+      summary: Opt in or out of Telegram bot notifications
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationsUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notificationsEnabled]
+                properties:
+                  notificationsEnabled:
+                    type: boolean
+
+  /me/change-password:
+    post:
+      operationId: changeMyPassword
+      tags: [me]
+      summary: Set or change the account password (used to authorize sensitive actions like Telegram relink)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordInput"
+      responses:
+        "200":
+          description: Password updated
+        "400":
+          description: Weak password or missing old password when one is already set
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /me/relink-telegram:
+    post:
+      operationId: relinkMyTelegram
+      tags: [me]
+      summary: Reassign this account to a different Telegram ID (requires password)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RelinkTelegramInput"
+      responses:
+        "200":
+          description: Telegram ID updated; user must re-authenticate with new ID
+        "400":
+          description: New Telegram ID already in use or wrong password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /settings/ton-address:
+    get:
+      operationId: getTonAddress
+      tags: [settings]
+      summary: Get the current TON receiving wallet address (main admin only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TonAddressResponse"
+    put:
+      operationId: setTonAddress
+      tags: [settings]
+      summary: Update the TON receiving wallet address (main admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TonAddressInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TonAddressResponse"
+        "400":
+          description: Invalid address
+
+  /settings/tron-address:
+    get:
+      operationId: getTronAddress
+      tags: [settings]
+      summary: Get the current TRON (TRC-20) receiving wallet address (main admin only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TronAddressResponse"
+    put:
+      operationId: setTronAddress
+      tags: [settings]
+      summary: Update the TRON (TRC-20) receiving wallet address (main admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TronAddressInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TronAddressResponse"
+        "400":
+          description: Invalid address
+
+  /settings/referral:
+    get:
+      operationId: getReferralSettings
+      tags: [settings]
+      summary: Get the referral reward configuration (admin)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReferralConfig"
+    put:
+      operationId: setReferralSettings
+      tags: [settings]
+      summary: Update the referral reward configuration (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReferralConfig"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReferralConfig"
+        "400":
+          description: Invalid configuration
+
+  /settings/newcomer-quota:
+    get:
+      operationId: getNewcomerQuota
+      tags: [settings]
+      summary: Get the global newcomer free-drop quota (main admin)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewcomerQuotaConfig"
+    put:
+      operationId: setNewcomerQuota
+      tags: [settings]
+      summary: Update the global newcomer free-drop quota (main admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewcomerQuotaConfig"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewcomerQuotaConfig"
+        "400":
+          description: Invalid value
+
+  /me/conversations:
+    get:
+      operationId: listMyConversations
+      tags: [me]
+      summary: List all of the current user's conversation threads
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConversationSummary"
+
+  /me/conversations/{id}/messages:
+    get:
+      operationId: listMyConversationMessages
+      tags: [me]
+      summary: List messages in one of the current user's conversations
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChatMessage"
+    post:
+      operationId: sendToMyConversation
+      tags: [me]
+      summary: Send a message in one of the current user's conversations
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageInput"
+      responses:
+        "201":
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessage"
+
+  /me/conversations/{id}/read:
+    patch:
+      operationId: markMyConversationAsRead
+      tags: [me]
+      summary: Mark one of the current user's conversations as read
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+
+  /me/job-application:
+    get:
+      operationId: getMyJobApplication
+      tags: [me]
+      summary: Get the current user's existing job-application conversation (404 if none)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSummary"
+        "404":
+          description: No job application conversation yet
+    post:
+      operationId: submitJobApplication
+      tags: [me]
+      summary: Submit a job application (creates a job_application conversation thread with the application as the first message)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobApplicationInput"
+      responses:
+        "200":
+          description: OK (returned existing thread without re-posting)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSummary"
+        "201":
+          description: Created new thread
+
+  /me/conversation:
+    get:
+      operationId: getMyConversation
+      tags: [me]
+      summary: Get (or create) the current user's general conversation thread with admins
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSummary"
+
+  /me/conversation/messages:
+    get:
+      operationId: listMyMessages
+      tags: [me]
+      summary: List messages in the current user's conversation
+      parameters:
+        - in: query
+          name: since
+          schema:
+            type: string
+            format: date-time
+          description: Only return messages created after this ISO timestamp (for polling)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChatMessage"
+    post:
+      operationId: sendMyMessage
+      tags: [me]
+      summary: Send a message in the current user's conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageInput"
+      responses:
+        "201":
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessage"
+
+  /me/conversation/messages/{messageId}:
+    delete:
+      operationId: deleteMyMessage
+      tags: [me]
+      summary: Delete one of the current user's own messages
+      parameters:
+        - in: path
+          name: messageId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+
+  /me/conversation/read:
+    patch:
+      operationId: markMyConversationRead
+      tags: [me]
+      summary: Mark the current user's conversation as read (clears unread count)
+      responses:
+        "200":
+          description: OK
+
+  /conversations:
+    get:
+      operationId: listConversations
+      tags: [conversations]
+      summary: List all user conversations sorted by last message time (admin only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConversationSummary"
+
+  /conversations/by-user/{userId}:
+    post:
+      operationId: getOrCreateConversation
+      tags: [conversations]
+      summary: Get or create a conversation for a specific user (admin only)
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSummary"
+
+  /conversations/{id}/messages:
+    get:
+      operationId: listConversationMessages
+      tags: [conversations]
+      summary: List messages in a conversation (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChatMessage"
+    post:
+      operationId: sendConversationMessage
+      tags: [conversations]
+      summary: Send a message in a conversation (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageInput"
+      responses:
+        "201":
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessage"
+
+  /conversations/{id}/messages/{messageId}:
+    delete:
+      operationId: deleteConversationMessage
+      tags: [conversations]
+      summary: Delete any message in a conversation (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: messageId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+
+  /conversations/{id}/read:
+    patch:
+      operationId: markConversationRead
+      tags: [conversations]
+      summary: Mark a conversation as read by admin (clears unreadByAdmin count)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+
+  /me/orders:
+    get:
+      operationId: listMyPurchases
+      tags: [me]
+      summary: List the current Telegram user's purchases (paid, awaiting, expired)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Purchase"
+
+  /me/referral:
+    get:
+      operationId: getMyReferral
+      tags: [me]
+      summary: Get the current Telegram user's referral link and reward summary
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReferralInfo"
+
+  /me/wallet:
+    get:
+      operationId: getMyWallet
+      tags: [me]
+      summary: Get the current Telegram user's wallet balance and transaction history
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletInfo"
+
+  /wallet/topup:
+    post:
+      operationId: createWalletTopup
+      tags: [wallet]
+      summary: Start an on-chain USDT deposit to top up the wallet balance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WalletTopupBody"
+      responses:
+        "200":
+          description: Deposit instructions created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateCryptoInvoiceResponse"
+        "400":
+          description: Invalid amount
+        "429":
+          description: Too many pending invoices
+
+  /wallet/summary:
+    get:
+      operationId: getWalletSummary
+      tags: [admin]
+      summary: Aggregate user wallet totals (main admin)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWalletSummary"
+
+  /wallet/withdraw:
+    post:
+      operationId: createWithdrawal
+      tags: [wallet]
+      summary: Request a manual USD withdrawal to an on-chain address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WithdrawBody"
+      responses:
+        "200":
+          description: Withdrawal request created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WithdrawalRequest"
+        "400":
+          description: Invalid request
+        "402":
+          description: Insufficient balance
+
+  /withdrawals:
+    get:
+      operationId: listWithdrawals
+      tags: [admin]
+      summary: List all withdrawal requests (main admin)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminWithdrawal"
+
+  /withdrawals/{id}:
+    patch:
+      operationId: updateWithdrawal
+      tags: [admin]
+      summary: Approve (paid) or reject a withdrawal request (main admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WithdrawalDecision"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWithdrawal"
+        "400":
+          description: Invalid update
+        "404":
+          description: Not found
+
+  /me/language:
+    put:
+      operationId: setMyLanguage
+      tags: [me]
+      summary: Persist the current Telegram user's chosen shop language (also used by the bot)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetLanguageRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [language]
+                properties:
+                  language:
+                    type: string
+
+  /support-requests:
+    post:
+      operationId: createSupportRequest
+      tags: [support]
+      summary: Submit a support request (authenticated Telegram user)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSupportRequestInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportRequest"
+    get:
+      operationId: listSupportRequests
+      tags: [support]
+      summary: List all support requests, newest first (admin only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SupportRequest"
+
+  /support-requests/{id}:
+    patch:
+      operationId: updateSupportRequest
+      tags: [support]
+      summary: Mark a support request resolved or reopen it (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSupportRequestInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportRequest"
+
+  /products/{id}/reviews:
+    get:
+      operationId: listReviews
+      tags: [reviews]
+      summary: List reviews for a product
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Review"
+    post:
+      operationId: createReview
+      tags: [reviews]
+      summary: Add a review to a product
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+
+  /stats/summary:
+    get:
+      operationId: getStatsSummary
+      tags: [stats]
+      summary: Admin dashboard summary stats
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsSummary"
+
+  /stats/funnel:
+    get:
+      operationId: getStatsFunnel
+      tags: [stats]
+      summary: Conversion funnel — views → payment started → paid → location revealed
+      parameters:
+        - in: query
+          name: days
+          required: false
+          schema:
+            type: string
+            enum: ["7", "30", "all"]
+            default: "30"
+          description: Date window. "7" = last 7 days, "30" = last 30 days, "all" = all time.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsFunnel"
+
+  /discounts:
+    get:
+      operationId: listDiscounts
+      tags: [discounts]
+      summary: List all discount codes (admin)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Discount"
+    post:
+      operationId: createDiscount
+      tags: [discounts]
+      summary: Create a discount code (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscountInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+
+  /discounts/{id}:
+    patch:
+      operationId: updateDiscount
+      tags: [discounts]
+      summary: Update a discount code (admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscountUpdateInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+    delete:
+      operationId: deleteDiscount
+      tags: [discounts]
+      summary: Delete a discount code (admin)
+      parameters:
+        - $ref: "#/components/parameters/IdParam"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /discounts/validate/{code}:
+    get:
+      operationId: validateDiscount
+      tags: [discounts]
+      summary: Validate a discount code (public, used at checkout)
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Valid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscountValidation"
+        "404":
+          description: Invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscountValidation"
+
+  # ── Site Constructor ─────────────────────────────────────────────────────
+
+  /admin/constructor/modules:
+    get:
+      operationId: listConstructorModules
+      tags: [settings]
+      summary: List all site modules with their global enabled state
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConstructorModule"
+
+  /admin/constructor/modules/{key}:
+    patch:
+      operationId: patchConstructorModule
+      tags: [settings]
+      summary: Toggle a global module on or off
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, enabled]
+                properties:
+                  key: { type: string }
+                  enabled: { type: boolean }
+
+  /admin/constructor/users:
+    get:
+      operationId: listConstructorUsers
+      tags: [settings]
+      summary: List all buyers with their per-user permission override counts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConstructorUserSummary"
+
+  /admin/constructor/users/{id}/permissions:
+    get:
+      operationId: getConstructorUserPermissions
+      tags: [settings]
+      summary: Get per-user module permissions for a buyer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConstructorUserPermissions"
+    put:
+      operationId: setConstructorUserPermissions
+      tags: [settings]
+      summary: Set per-user module overrides (null = inherit global)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties:
+                nullable: true
+                type: boolean
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /admin/constructor/admins:
+    get:
+      operationId: listConstructorAdmins
+      tags: [settings]
+      summary: List all admins with override counts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConstructorAdminSummary"
+
+  /admin/constructor/admins/{id}/permissions:
+    get:
+      operationId: getConstructorAdminPermissions
+      tags: [settings]
+      summary: Get per-admin module permissions
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConstructorAdminPermissions"
+    put:
+      operationId: setConstructorAdminPermissions
+      tags: [settings]
+      summary: Set per-admin module overrides
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties:
+                nullable: true
+                type: boolean
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  # ── Payment Providers ─────────────────────────────────────────────────────
+
+  /admin/payment-providers:
+    get:
+      operationId: listPaymentProviders
+      tags: [settings]
+      summary: List all payment providers with config (admin)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaymentProvider"
+
+  /admin/payment-providers/{type}:
+    get:
+      operationId: getPaymentProvider
+      tags: [settings]
+      summary: Get a specific payment provider config
+      parameters:
+        - in: path
+          name: type
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentProvider"
+    put:
+      operationId: updatePaymentProvider
+      tags: [settings]
+      summary: Update a payment provider (enable/disable, config, timeout)
+      parameters:
+        - in: path
+          name: type
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentProviderUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentProvider"
+
+  /payment-providers:
+    get:
+      operationId: listEnabledPaymentProviders
+      tags: [settings]
+      summary: List enabled payment providers for checkout (public)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PublicPaymentProvider"
+
+  # ── Gifts ─────────────────────────────────────────────────────────────────
+
+  /admin/gifts:
+    get:
+      operationId: listGifts
+      tags: [users]
+      summary: List all gifts sent
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Gift"
+    post:
+      operationId: sendGift
+      tags: [users]
+      summary: Send a product as a gift to a buyer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendGiftInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GiftSentResponse"
+
+  /me/gifts:
+    get:
+      operationId: listMyGifts
+      tags: [me]
+      summary: List gifts received by the current buyer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Gift"
+
+  /me/gifts/{id}/acknowledge:
+    post:
+      operationId: acknowledgeGift
+      tags: [me]
+      summary: Acknowledge a gift and reveal the drop address
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean }
+                  address:
+                    type: string
+                    nullable: true
+
+  # ── Founders ──────────────────────────────────────────────────────────────
+
+  /admin/founders:
+    get:
+      operationId: listFounders
+      tags: [admin-accounts]
+      summary: List all founders/owners
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [founders, myTier]
+                properties:
+                  founders:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Founder"
+                  myTier:
+                    type: string
+                    nullable: true
+    post:
+      operationId: addFounder
+      tags: [admin-accounts]
+      summary: Add a new founder/owner by Telegram ID or email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddFounderInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  founder:
+                    $ref: "#/components/schemas/Founder"
+
+  /admin/founders/{id}:
+    delete:
+      operationId: removeFounder
+      tags: [admin-accounts]
+      summary: Deactivate a founder (super_founder only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /admin/founders/transfer-super:
+    post:
+      operationId: transferSuperFounder
+      tags: [admin-accounts]
+      summary: Irreversibly transfer super_founder status to another founder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetFounderId, confirmPhrase]
+              properties:
+                targetFounderId: { type: integer }
+                confirmPhrase: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  message: { type: string }
+
+  # ── Product Units ─────────────────────────────────────────────────────────
+
+  /products/{id}/units:
+    get:
+      operationId: listProductUnits
+      tags: [products]
+      summary: List all units for a product (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductUnit"
+    post:
+      operationId: createProductUnit
+      tags: [products]
+      summary: Add a new unit with its own physical address
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductUnitInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductUnit"
+
+  /products/{id}/units/{unitId}:
+    patch:
+      operationId: updateProductUnit
+      tags: [products]
+      summary: Update a product unit
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+        - in: path
+          name: unitId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProductUnitInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductUnit"
+    delete:
+      operationId: deleteProductUnit
+      tags: [products]
+      summary: Archive a product unit
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+        - in: path
+          name: unitId
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
 components:
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
   schemas:
     HealthStatus:
       type: object
@@ -34,3 +2940,2093 @@ components:
       required:
         - status
 
+    AdminLoginInput:
+      type: object
+      properties:
+        password:
+          type: string
+        username:
+          type: string
+          description: Sub-admin username (omit for the main/owner password login)
+        captchaToken:
+          type: string
+          description: Opaque token from GET /admin/captcha
+        captchaAnswer:
+          type: string
+          description: The characters the user typed for the CAPTCHA challenge
+      required: [password, captchaToken, captchaAnswer]
+
+    Feature:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+        group:
+          type: string
+          enum: [catalog, payments, social, admin, security]
+      required: [key, label, description, enabled, group]
+
+    FeatureUpdate:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required: [enabled]
+
+    BroadcastRequest:
+      type: object
+      properties:
+        message:
+          type: string
+          description: HTML message text to send via Telegram bot
+        targetTelegramId:
+          type: number
+          nullable: true
+          description: If set, send only to this user. Otherwise send to all subscribed users.
+      required: [message]
+
+    BroadcastResult:
+      type: object
+      properties:
+        sent:
+          type: integer
+          description: Number of messages successfully delivered
+        failed:
+          type: integer
+          description: Number of messages that failed to deliver
+        total:
+          type: integer
+          description: Total number of targeted users
+      required: [sent, failed, total]
+
+    NotificationsUpdate:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required: [enabled]
+
+    ConversationSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        type:
+          type: string
+          description: '"general" | "job_application"'
+        username:
+          type: string
+          nullable: true
+        firstName:
+          type: string
+          nullable: true
+        lastMessageAt:
+          type: string
+          format: date-time
+        unreadByAdmin:
+          type: integer
+        unreadByUser:
+          type: integer
+        lastMessagePreview:
+          type: string
+          nullable: true
+      required: [id, userId, type, lastMessageAt, unreadByAdmin, unreadByUser]
+
+    JobApplicationInput:
+      type: object
+      properties:
+        body:
+          type: string
+          description: Application text (motivation, background, etc.)
+        attachmentUrl:
+          type: string
+          nullable: true
+          description: Object-storage path for an optional résumé / file
+        attachmentType:
+          type: string
+          enum: [image, file]
+          nullable: true
+      required: [body]
+
+    ChatMessage:
+      type: object
+      properties:
+        id:
+          type: integer
+        conversationId:
+          type: integer
+        senderRole:
+          type: string
+          enum: [user, admin]
+        senderId:
+          type: string
+        body:
+          type: string
+          nullable: true
+        attachmentUrl:
+          type: string
+          nullable: true
+        attachmentType:
+          type: string
+          enum: [image, file]
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required: [id, conversationId, senderRole, senderId, createdAt]
+
+    SendMessageInput:
+      type: object
+      properties:
+        body:
+          type: string
+          description: Message text (required if no attachment)
+        attachmentUrl:
+          type: string
+          description: Object storage path or URL of the attachment
+        attachmentType:
+          type: string
+          enum: [image, file]
+          description: Type of attachment
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+      required: [error]
+
+    ChangePasswordInput:
+      type: object
+      properties:
+        oldPassword:
+          type: string
+          description: Current password (required if one is already set)
+        newPassword:
+          type: string
+          minLength: 8
+          description: New password (minimum 8 characters)
+      required: [newPassword]
+
+    RelinkTelegramInput:
+      type: object
+      properties:
+        newTelegramId:
+          type: integer
+          description: The new Telegram user ID to associate with this account
+        password:
+          type: string
+          description: Current account password (required if one is set)
+      required: [newTelegramId]
+
+    AdminRelinkInput:
+      type: object
+      properties:
+        newTelegramId:
+          type: integer
+          description: The new Telegram user ID to associate with the account
+      required: [newTelegramId]
+
+    CaptchaChallenge:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Stateless HMAC token binding the answer + expiry; echo it back on login
+        svg:
+          type: string
+          description: Inline SVG image of the CAPTCHA challenge
+      required: [token, svg]
+
+    AdminSession:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+        isMain:
+          type: boolean
+          description: True when the session belongs to the main admin (owner). Only the main admin may manage sub-admin accounts.
+        role:
+          type: string
+          enum: [main, sales, location, both]
+          description: Which panel the session should see — the owner ("main"), a sales sub-admin ("sales"), a field location sub-admin ("location"), or a sub-admin with both panels ("both").
+        locked:
+          type: boolean
+          description: True when a sub-admin account is locked after too many failed login attempts.
+        attemptsLeft:
+          type: number
+          description: Remaining login attempts before a sub-admin account is locked.
+      required: [authenticated]
+
+    TelegramLoginInput:
+      type: object
+      properties:
+        initData:
+          type: string
+          description: Raw initData string from window.Telegram.WebApp.initData
+      required: [initData]
+
+    TelegramUser:
+      type: object
+      properties:
+        telegramId:
+          type: number
+        email:
+          type: string
+          nullable: true
+        displayName:
+          type: string
+          nullable: true
+        authType:
+          type: string
+          enum: [telegram, email]
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        firstName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+          nullable: true
+        languageCode:
+          type: string
+          nullable: true
+        photoUrl:
+          type: string
+          nullable: true
+        notificationsEnabled:
+          type: boolean
+        isOwner:
+          type: boolean
+        isAdmin:
+          type: boolean
+          description: True if the user is the owner or has an active admins-table row (gates the Admin UI)
+      required: [telegramId]
+
+    AuthMode:
+      type: object
+      properties:
+        authMode:
+          type: string
+          enum: [telegram_only, email_only, both]
+      required: [authMode]
+
+    EmailRegisterInput:
+      type: object
+      properties:
+        email:
+          type: string
+      required: [email]
+
+    EmailVerifyInput:
+      type: object
+      properties:
+        email:
+          type: string
+        code:
+          type: string
+        displayName:
+          type: string
+        username:
+          type: string
+          nullable: true
+        age:
+          type: integer
+          nullable: true
+        password:
+          type: string
+      required: [email, code, displayName, password]
+
+    EmailLoginInput:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required: [email, password]
+
+    ForgotPasswordInput:
+      type: object
+      properties:
+        email:
+          type: string
+      required: [email]
+
+    ResetPasswordInput:
+      type: object
+      properties:
+        token:
+          type: string
+        newPassword:
+          type: string
+      required: [token, newPassword]
+
+    UserSession:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+        isBanned:
+          type: boolean
+        bannedReason:
+          type: string
+        user:
+          $ref: "#/components/schemas/TelegramUser"
+      required: [authenticated]
+
+    Order:
+      type: object
+      properties:
+        id:
+          type: integer
+        productId:
+          type: integer
+        productTitle:
+          type: string
+        buyerTelegramId:
+          type: number
+          nullable: true
+        buyerUsername:
+          type: string
+          nullable: true
+        buyerFirstName:
+          type: string
+          nullable: true
+        pricePaid:
+          type: string
+        currency:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, productId, productTitle, pricePaid, currency, createdAt]
+
+    UserRecord:
+      type: object
+      properties:
+        telegramId:
+          type: number
+        username:
+          type: string
+          nullable: true
+        firstName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+          nullable: true
+        isBanned:
+          type: boolean
+        bannedAt:
+          type: string
+          format: date-time
+          nullable: true
+        bannedReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        orderCount:
+          type: integer
+          description: Total number of paid orders by this user
+      required: [telegramId, isBanned, createdAt, lastSeenAt]
+
+    BanUserInput:
+      type: object
+      properties:
+        reason:
+          type: string
+
+    BanResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required: [success]
+
+    AdminAccount:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+          nullable: true
+          description: Legacy login name; null for Telegram-ID-only accounts.
+        role:
+          type: string
+          enum: [sales, location, both]
+        isActive:
+          type: boolean
+        isMain:
+          type: boolean
+          description: When true, this sub-admin has full main-admin rights.
+        telegramId:
+          type: integer
+          nullable: true
+          description: Telegram user ID registered for OTP login.
+        createdAt:
+          type: string
+          format: date-time
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Timestamp of the last successful login (password or OTP).
+      required: [id, role, isActive, isMain, createdAt]
+
+    CreateAdminAccountInput:
+      type: object
+      properties:
+        telegramId:
+          type: integer
+          description: Telegram user ID — the sub-admin's identity. They get their one-time password in the Mini App.
+        role:
+          type: string
+          enum: [sales, location, both]
+          description: Which kind of sub-admin to create. Defaults to sales.
+      required: [telegramId]
+
+    UpdateAdminAccountInput:
+      type: object
+      properties:
+        isActive:
+          type: boolean
+        isMain:
+          type: boolean
+          description: Grant or revoke main-admin rights for this sub-admin.
+        telegramId:
+          type: integer
+          nullable: true
+          description: Set or clear the Telegram ID for OTP login.
+        role:
+          type: string
+          enum: [sales, location, both]
+          description: Switch the sub-admin's role (sales, location, or both at once).
+
+    RequestOtpInput:
+      type: object
+      properties:
+        initData:
+          type: string
+          description: Telegram WebApp initData string for identity verification
+      required: [initData]
+
+    VerifyOtpInput:
+      type: object
+      properties:
+        initData:
+          type: string
+          description: Telegram WebApp initData string for identity verification
+        otp:
+          type: string
+          description: 6-digit OTP received via Telegram DM
+      required: [initData, otp]
+
+    RequestOtpResponse:
+      type: object
+      properties:
+        sent:
+          type: boolean
+        cooldownSeconds:
+          type: integer
+          description: Seconds until a new OTP can be requested (0 if ready)
+      required: [sent]
+
+    Placement:
+      type: object
+      description: A field placement as seen by the location admin who owns it (full location detail).
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+        quantityTotal:
+          type: integer
+        quantityRemaining:
+          type: integer
+        weightGrams:
+          type: number
+        widthCm:
+          type: number
+        heightCm:
+          type: number
+        districtId:
+          type: integer
+        districtName:
+          type: string
+        cityName:
+          type: string
+        countryName:
+          type: string
+        address:
+          type: string
+        locationPhotos:
+          type: array
+          items:
+            type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        placementNote:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [placed, rework, published]
+        reworkComment:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - images
+        - quantityTotal
+        - quantityRemaining
+        - districtId
+        - districtName
+        - cityName
+        - countryName
+        - address
+        - locationPhotos
+        - lat
+        - lng
+        - status
+        - createdAt
+
+    PlacementInput:
+      type: object
+      properties:
+        title:
+          type: string
+          description: Optional short working name for the item.
+        images:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          description: Product photos (shown to buyers after publication).
+        quantityTotal:
+          type: integer
+          minimum: 1
+        weightGrams:
+          type: number
+        widthCm:
+          type: number
+        heightCm:
+          type: number
+        districtId:
+          type: integer
+        address:
+          type: string
+        locationPhotos:
+          type: array
+          items:
+            type: string
+          maxItems: 2
+          description: Up to 2 stash photos (revealed to the buyer only after payment).
+        lat:
+          type: number
+        lng:
+          type: number
+        placementNote:
+          type: string
+      required: [images, quantityTotal, districtId, address, lat, lng]
+
+    PlacementUpdateInput:
+      type: object
+      description: Partial update of an own placement. Any successful edit of a rework-flagged placement resubmits it (status back to placed).
+      properties:
+        title:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+          minItems: 1
+        quantityTotal:
+          type: integer
+          minimum: 1
+        weightGrams:
+          type: number
+        widthCm:
+          type: number
+        heightCm:
+          type: number
+        districtId:
+          type: integer
+        address:
+          type: string
+        locationPhotos:
+          type: array
+          items:
+            type: string
+          maxItems: 2
+        lat:
+          type: number
+        lng:
+          type: number
+        placementNote:
+          type: string
+
+    PendingPlacement:
+      type: object
+      description: A placement awaiting description, as seen by sales admins — all stash-location fields are stripped server-side.
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+        quantityTotal:
+          type: integer
+        weightGrams:
+          type: number
+        widthCm:
+          type: number
+        heightCm:
+          type: number
+        districtId:
+          type: integer
+        districtName:
+          type: string
+        cityName:
+          type: string
+        countryName:
+          type: string
+        status:
+          type: string
+          enum: [placed, rework]
+        reworkComment:
+          type: string
+          nullable: true
+        placedByUsername:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, title, images, quantityTotal, districtId, districtName, cityName, countryName, status, createdAt]
+
+    PublishProductInput:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        price:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+        discountPercent:
+          type: number
+          minimum: 0
+          maximum: 100
+      required: [title, description, price]
+
+    ReworkInput:
+      type: object
+      properties:
+        comment:
+          type: string
+          minLength: 1
+          description: Explanation for the location admin — what to fix.
+      required: [comment]
+
+    UploadUrlRequest:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Original file name.
+        size:
+          type: integer
+          minimum: 1
+          description: File size in bytes.
+        contentType:
+          type: string
+          minLength: 1
+          description: MIME type of the file (e.g. `image/jpeg`).
+        prefix:
+          type: string
+          description: Optional sub-directory prefix within the private object dir (e.g. `reviews`). Defaults to `uploads`.
+          example: reviews
+
+    UploadUrlResponse:
+      type: object
+      required: [uploadURL, objectPath]
+      properties:
+        uploadURL:
+          type: string
+          format: uri
+          description: Presigned GCS URL for PUT upload.
+        objectPath:
+          type: string
+          description: Normalized object path (e.g. `/objects/uploads/uuid`). Store this in your database.
+        metadata:
+          $ref: '#/components/schemas/UploadUrlRequest'
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required: [success]
+
+    PurchaseInput:
+      type: object
+      properties:
+        discountCode:
+          type: string
+        network:
+          type: string
+          enum: [ton, tron]
+          description: Which chain to pay on — USDT on TON or USDT on TRON (TRC-20). Defaults to ton.
+
+    CreateInvoiceResponse:
+      type: object
+      properties:
+        invoiceLink:
+          type: string
+      required: [invoiceLink]
+
+    CreateCryptoInvoiceResponse:
+      type: object
+      properties:
+        address:
+          type: string
+          description: Wallet address the buyer sends USDT to
+        amount:
+          type: number
+          description: Exact USDT amount to send (unique per payment on TRON)
+        code:
+          type: string
+          description: Code the buyer includes in the TON transfer comment; also the status-poll key
+        network:
+          type: string
+          enum: [ton, tron]
+          description: Chain this invoice is for
+        expiresAt:
+          type: string
+          format: date-time
+        fiatAmount:
+          type: number
+        fiatCurrency:
+          type: string
+        referralDiscountPercent:
+          type: number
+          description: Referral reward discount applied to this invoice (0 if none)
+      required: [address, amount, code, network, expiresAt, fiatAmount, fiatCurrency]
+
+    CryptoPaymentStatusResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [pending, paid, expired]
+        expiresAt:
+          type: string
+          format: date-time
+      required: [status, expiresAt]
+
+    Purchase:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Stable identity — order id for paid, payment code for awaiting/expired
+        productId:
+          type: integer
+        productTitle:
+          type: string
+        status:
+          type: string
+          enum: [paid, awaiting, expired]
+        amount:
+          type: string
+          description: Amount in fiat currency units
+        currency:
+          type: string
+        network:
+          type: string
+          nullable: true
+          description: Crypto network for crypto purchases (ton/tron), null otherwise
+        code:
+          type: string
+          nullable: true
+          description: Payment code for an awaiting invoice (lets the buyer reopen it)
+        amountUsdt:
+          type: number
+          nullable: true
+          description: Exact USDT amount to send for an awaiting invoice (lets the buyer resume paying it)
+        address:
+          type: string
+          nullable: true
+          description: Receiving wallet address for an awaiting invoice
+        txHash:
+          type: string
+          nullable: true
+          description: On-chain transaction hash (crypto) or charge id (Telegram) for a paid order — the identifier to look the full payment up
+        referralDiscountPercent:
+          type: number
+          nullable: true
+          description: Referral discount applied to an awaiting invoice (0 if none)
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+      required: [id, productId, productTitle, status, amount, currency, createdAt]
+
+    OwnerPasswordResponse:
+      type: object
+      required: [password, expiresAt]
+      properties:
+        password:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    CreateSupportRequestInput:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 5
+          maxLength: 1000
+
+    SupportRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        telegramId:
+          type: integer
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        firstName:
+          type: string
+          nullable: true
+        message:
+          type: string
+        status:
+          type: string
+          enum: [new, resolved]
+        resolvedBy:
+          type: string
+          nullable: true
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, message, status, createdAt]
+
+    UpdateSupportRequestInput:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [new, resolved]
+      required: [status]
+
+    SetLanguageRequest:
+      type: object
+      required: [language]
+      properties:
+        language:
+          type: string
+          description: One of the 8 supported UI languages (en, uk, ru, es, fr, pl, zh, hi)
+          enum: [en, uk, ru, es, fr, pl, zh, hi]
+
+    ReferralInfo:
+      type: object
+      properties:
+        code:
+          type: string
+        link:
+          type: string
+          nullable: true
+          description: Shareable t.me deep link, null if the bot username is unavailable
+        rewardPercent:
+          type: number
+          description: Current per-friend cash reward percent (from config)
+        referralsCount:
+          type: integer
+          description: How many users this user has referred
+        totalEarnedUsd:
+          type: number
+          description: Total referral cash this user has earned to their balance (USD)
+      required: [code, rewardPercent, referralsCount, totalEarnedUsd]
+
+    ReferralConfig:
+      type: object
+      properties:
+        rewardPercent:
+          type: number
+          description: Cash reward percent credited to the referrer on each referred friend's purchase
+      required: [rewardPercent]
+
+    WalletTransaction:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [topup, purchase, referral, withdrawal, withdrawal_refund, adjustment]
+        amountUsd:
+          type: number
+          description: Signed USD delta — positive credit, negative debit
+        balanceAfter:
+          type: number
+        note:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, type, amountUsd, balanceAfter, createdAt]
+
+    WalletInfo:
+      type: object
+      properties:
+        balanceUsd:
+          type: number
+        transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/WalletTransaction"
+        topups:
+          type: array
+          description: Full top-up invoice history including unpaid and expired invoices
+          items:
+            $ref: "#/components/schemas/WalletTopupHistoryItem"
+      required: [balanceUsd, transactions, topups]
+
+    WalletTopupHistoryItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        network:
+          type: string
+          enum: [ton, tron]
+        amountUsd:
+          type: number
+        status:
+          type: string
+          enum: [pending, paid, expired]
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        code:
+          type: string
+          nullable: true
+          description: Payment code for a pending/expired invoice (lets the user reopen or extend it)
+        amountUsdt:
+          type: number
+          nullable: true
+          description: Exact USDT amount to send for a still-active pending invoice
+        address:
+          type: string
+          nullable: true
+          description: Receiving wallet address for a still-active pending invoice
+      required: [id, network, amountUsd, status, createdAt, expiresAt]
+
+    AdminWalletSummary:
+      type: object
+      properties:
+        totalBalanceUsd:
+          type: number
+          description: Sum of all user wallet balances
+        usersWithBalance:
+          type: integer
+          description: Number of users with a positive balance
+        pendingWithdrawalsUsd:
+          type: number
+          description: Total USD reserved in pending withdrawal requests
+        pendingWithdrawalsCount:
+          type: integer
+      required: [totalBalanceUsd, usersWithBalance, pendingWithdrawalsUsd, pendingWithdrawalsCount]
+
+    WalletTopupBody:
+      type: object
+      properties:
+        network:
+          type: string
+          enum: [ton, tron]
+        amountUsd:
+          type: number
+          description: USD amount the user wants to deposit
+      required: [network, amountUsd]
+
+    WithdrawBody:
+      type: object
+      properties:
+        network:
+          type: string
+          enum: [ton, tron]
+        address:
+          type: string
+          description: Destination wallet address for the payout
+        amountUsd:
+          type: number
+      required: [network, address, amountUsd]
+
+    WithdrawalRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        network:
+          type: string
+          enum: [ton, tron]
+        address:
+          type: string
+        amountUsd:
+          type: number
+        status:
+          type: string
+          enum: [pending, paid, rejected]
+        txHash:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, network, address, amountUsd, status, createdAt]
+
+    AdminWithdrawal:
+      allOf:
+        - $ref: "#/components/schemas/WithdrawalRequest"
+        - type: object
+          properties:
+            userTelegramId:
+              type: integer
+              format: int64
+            username:
+              type: string
+              nullable: true
+          required: [userTelegramId]
+
+    WithdrawalDecision:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [paid, rejected]
+        txHash:
+          type: string
+          description: On-chain tx hash of the manual payout (when marking paid)
+        note:
+          type: string
+          description: Admin note / rejection reason
+      required: [status]
+
+    BalancePurchaseResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        balanceUsd:
+          type: number
+      required: [ok, balanceUsd]
+
+    TonAddressResponse:
+      type: object
+      properties:
+        address:
+          type: string
+          nullable: true
+      required: [address]
+
+    TonAddressInput:
+      type: object
+      properties:
+        address:
+          type: string
+      required: [address]
+
+    TronAddressResponse:
+      type: object
+      properties:
+        address:
+          type: string
+          nullable: true
+      required: [address]
+
+    TronAddressInput:
+      type: object
+      properties:
+        address:
+          type: string
+      required: [address]
+
+    Discount:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        percent:
+          type: number
+        maxUses:
+          type: integer
+          nullable: true
+        usedCount:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, code, percent, usedCount, isActive, createdAt]
+
+    DiscountInput:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 2
+        percent:
+          type: number
+        maxUses:
+          type: integer
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+      required: [code, percent]
+
+    DiscountUpdateInput:
+      type: object
+      properties:
+        percent:
+          type: number
+        maxUses:
+          type: integer
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        isActive:
+          type: boolean
+
+    DiscountValidation:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        code:
+          type: string
+        percent:
+          type: number
+      required: [valid]
+
+    Country:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, name, createdAt]
+
+    CountryInput:
+      type: object
+      properties:
+        name:
+          type: string
+      required: [name]
+
+    City:
+      type: object
+      properties:
+        id:
+          type: integer
+        countryId:
+          type: integer
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, countryId, name, createdAt]
+
+    CityInput:
+      type: object
+      properties:
+        countryId:
+          type: integer
+        name:
+          type: string
+      required: [countryId, name]
+
+    District:
+      type: object
+      properties:
+        id:
+          type: integer
+        cityId:
+          type: integer
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, cityId, name, createdAt]
+
+    DistrictInput:
+      type: object
+      properties:
+        cityId:
+          type: integer
+        name:
+          type: string
+      required: [cityId, name]
+
+    DeliveryRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: number
+        productId:
+          type: integer
+          nullable: true
+        productTitle:
+          type: string
+          nullable: true
+        addressText:
+          type: string
+        lat:
+          type: number
+          nullable: true
+        lng:
+          type: number
+          nullable: true
+        status:
+          type: string
+          enum: [pending, ready, paid, delivered]
+        cryptoPaymentId:
+          type: integer
+          nullable: true
+        userUsername:
+          type: string
+          nullable: true
+        userFirstName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        invoiceCode:
+          type: string
+          nullable: true
+          description: Payment code for a ready invoice (lets the buyer reopen the payment sheet).
+        invoiceAddress:
+          type: string
+          nullable: true
+          description: Receiving wallet address for a ready invoice.
+        invoiceAmountUsdt:
+          type: number
+          nullable: true
+          description: Exact USDT amount to send for a ready invoice.
+        invoiceExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Expiry timestamp of the ready invoice.
+        invoiceNetwork:
+          type: string
+          nullable: true
+          description: Chain for the ready invoice (ton or tron).
+        invoiceFiatAmount:
+          type: number
+          nullable: true
+          description: Original fiat amount for the invoice.
+        invoiceFiatCurrency:
+          type: string
+          nullable: true
+          description: Fiat currency code for the invoice.
+      required: [id, userId, addressText, status, createdAt]
+
+    CreateDeliveryRequestInput:
+      type: object
+      properties:
+        productId:
+          type: integer
+          description: Which product the buyer wants delivered. Optional.
+        addressText:
+          type: string
+          minLength: 5
+          description: Delivery address as free text.
+        lat:
+          type: number
+          description: Optional GPS latitude of the delivery address.
+        lng:
+          type: number
+          description: Optional GPS longitude of the delivery address.
+      required: [addressText]
+
+    UpdateDeliveryRequestInput:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ready, delivered]
+          description: >-
+            ready: admin marks request ready-to-pay — bot sends buyer a payment invoice.
+            delivered: admin marks as delivered after physical handoff.
+      required: [status]
+
+    ShopSettings:
+      type: object
+      properties:
+        shopName:
+          type: string
+        logoUrl:
+          type: string
+        primaryHex:
+          type: string
+          description: Primary brand colour as hex e.g. "#f5a000"
+        bgFrom:
+          type: string
+          description: Background gradient start colour as hex
+        bgTo:
+          type: string
+          description: Background gradient end colour as hex
+        bgAngle:
+          type: integer
+          description: Gradient angle in degrees (0–360)
+      required: [shopName, logoUrl, primaryHex, bgFrom, bgTo, bgAngle]
+
+    ShopSettingsInput:
+      type: object
+      properties:
+        shopName:
+          type: string
+          maxLength: 64
+        logoUrl:
+          type: string
+          maxLength: 512
+        primaryHex:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+        bgFrom:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+        bgTo:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+        bgAngle:
+          type: integer
+          minimum: 0
+          maximum: 360
+
+    LeaderboardEntry:
+      type: object
+      properties:
+        rank:
+          type: integer
+        telegramId:
+          type: integer
+        firstName:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        orderCount:
+          type: integer
+        isMe:
+          type: boolean
+      required: [rank, telegramId, orderCount, isMe]
+
+    LeaderboardResponse:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeaderboardEntry"
+        myRank:
+          type: integer
+          nullable: true
+        myOrderCount:
+          type: integer
+      required: [entries, myOrderCount]
+
+    Badge:
+      type: object
+      properties:
+        key:
+          type: string
+        emoji:
+          type: string
+        labelKey:
+          type: string
+      required: [key, emoji, labelKey]
+
+    BadgesResponse:
+      type: object
+      properties:
+        badges:
+          type: array
+          items:
+            $ref: "#/components/schemas/Badge"
+        orderCount:
+          type: integer
+      required: [badges, orderCount]
+
+    Product:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+        price:
+          type: number
+        currency:
+          type: string
+        discountPercent:
+          type: number
+        weightGrams:
+          type: number
+        widthCm:
+          type: number
+        heightCm:
+          type: number
+        quantityTotal:
+          type: integer
+        quantityRemaining:
+          type: integer
+        purchaseCount:
+          type: integer
+        districtId:
+          type: integer
+        districtName:
+          type: string
+        cityName:
+          type: string
+        countryName:
+          type: string
+        address:
+          type: string
+        locationPhoto:
+          type: string
+        locationPhotos:
+          type: array
+          items:
+            type: string
+          description: Up to 2 stash photos taken by the placer. Present only when the location is unlocked for the caller.
+        lat:
+          type: number
+        lng:
+          type: number
+        placementNote:
+          type: string
+          description: Field note from the placer. Present only when the location is unlocked for the caller.
+        status:
+          type: string
+          enum: [draft, placed, rework, published]
+          description: Lifecycle state. Buyers only ever see published products. Draft products are awaiting scheduled publication.
+        scheduledAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When set and status is 'draft', the server will auto-publish at this UTC time.
+        placedByAdminId:
+          type: integer
+          nullable: true
+        reworkComment:
+          type: string
+          nullable: true
+        locationUnlocked:
+          type: boolean
+          description: >-
+            True only when the caller may see the hidden drop location
+            (address/photo/lat/lng). It is unlocked for the admin and for a buyer
+            who has a completed order for this product. When false, the location
+            fields are omitted so the drop cannot be found before paying.
+        isActive:
+          type: boolean
+        qrCheckEnabled:
+          type: boolean
+        isNewcomerEligible:
+          type: boolean
+          description: When true this product can be claimed for free by a first-time buyer.
+        freeClaimable:
+          type: boolean
+          description: >-
+            True when the current caller may claim this product for free: the
+            feature is enabled, the product is newcomer-eligible, the user has no
+            previous paid orders, has not already claimed a free drop, and the
+            global quota has not been reached.
+        freeClaimCount:
+          type: integer
+          description: Number of free claims used for this product. Present only in admin context.
+        distanceM:
+          type: integer
+          description: Distance in metres from the user's GPS position to this drop. Present only when lat/lng query params are provided and the product has coordinates.
+        isTeaser:
+          type: boolean
+          description: >-
+            True when this product is a scheduled upcoming drop surfaced as a teaser.
+            Price, description, and location fields are stripped — only the title,
+            images, scheduledAt countdown, and city/district are present.
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - description
+        - images
+        - price
+        - currency
+        - quantityTotal
+        - quantityRemaining
+        - purchaseCount
+        - districtId
+        - status
+        - locationUnlocked
+        - isActive
+        - createdAt
+
+    ProductInput:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+        price:
+          type: number
+        currency:
+          type: string
+        discountPercent:
+          type: number
+        weightGrams:
+          type: number
+        widthCm:
+          type: number
+        heightCm:
+          type: number
+        quantityTotal:
+          type: integer
+        districtId:
+          type: integer
+        address:
+          type: string
+        locationPhoto:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        isActive:
+          type: boolean
+        qrCheckEnabled:
+          type: boolean
+        isNewcomerEligible:
+          type: boolean
+        scheduledAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: ISO 8601 date-time. When set on a non-published product the server stores it and auto-publishes at that time.
+      required:
+        - title
+        - description
+        - images
+        - price
+        - currency
+        - quantityTotal
+        - districtId
+        - address
+        - lat
+        - lng
+
+    Review:
+      type: object
+      properties:
+        id:
+          type: integer
+        productId:
+          type: integer
+        authorName:
+          type: string
+        rating:
+          type: integer
+        comment:
+          type: string
+        photo:
+          type: string
+        photos:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - productId
+        - authorName
+        - rating
+        - comment
+        - createdAt
+
+    ReviewInput:
+      type: object
+      properties:
+        authorName:
+          type: string
+        rating:
+          type: integer
+        comment:
+          type: string
+        photo:
+          type: string
+        photos:
+          type: array
+          items:
+            type: string
+          maxItems: 3
+      required: [authorName, rating, comment]
+
+    NewcomerQuotaConfig:
+      type: object
+      properties:
+        quota:
+          type: integer
+          description: Maximum total free claims allowed across all products (0 = unlimited).
+      required: [quota]
+
+    StatsFunnel:
+      type: object
+      properties:
+        days:
+          type: string
+          description: The date window applied ("7", "30", or "all").
+        stages:
+          type: object
+          properties:
+            views:
+              type: integer
+              description: Unique product page visits (deduplicated per user per day).
+            paymentStarted:
+              type: integer
+              description: Distinct crypto payment invoices created (any status).
+            paid:
+              type: integer
+              description: Completed paid orders.
+            locationRevealed:
+              type: integer
+              description: Orders where location was unlocked (equals paid count).
+          required: [views, paymentStarted, paid, locationRevealed]
+        perProduct:
+          type: array
+          description: Top 10 products by views with their individual funnel counts.
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              title:
+                type: string
+              views:
+                type: integer
+              paymentStarted:
+                type: integer
+              paid:
+                type: integer
+              locationRevealed:
+                type: integer
+            required: [id, title, views, paymentStarted, paid, locationRevealed]
+      required: [days, stages, perProduct]
+
+    StatsSummary:
+      type: object
+      properties:
+        totalRevenue:
+          type: number
+        totalSales:
+          type: integer
+        totalProducts:
+          type: integer
+        activeProducts:
+          type: integer
+        soldOutProducts:
+          type: integer
+        freeClaimsCount:
+          type: integer
+          description: Total number of free drops claimed via the newcomer programme.
+        salesByDistrict:
+          type: array
+          items:
+            type: object
+            properties:
+              districtName:
+                type: string
+              cityName:
+                type: string
+              sales:
+                type: integer
+              revenue:
+                type: number
+            required: [districtName, cityName, sales, revenue]
+        topProducts:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              title:
+                type: string
+              purchaseCount:
+                type: integer
+            required: [id, title, purchaseCount]
+      required:
+        - totalRevenue
+        - totalSales
+        - totalProducts
+        - activeProducts
+        - soldOutProducts
+        - freeClaimsCount
+        - salesByDistrict
+        - topProducts
+
+  # ── New schemas ───────────────────────────────────────────────────────────
+
+    ConstructorModule:
+      type: object
+      required: [key, label, description, defaultEnabled, group, scope, enabled]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        description: { type: string }
+        defaultEnabled: { type: boolean }
+        group: { type: string }
+        scope: { type: string }
+        enabled: { type: boolean }
+
+    ConstructorUserSummary:
+      type: object
+      required: [telegramId, overrideCount]
+      properties:
+        telegramId: { type: integer }
+        username: { type: string, nullable: true }
+        firstName: { type: string, nullable: true }
+        isBanned: { type: boolean }
+        purchaseCount: { type: integer }
+        overrideCount: { type: integer }
+        overrides:
+          type: object
+          additionalProperties: { type: boolean }
+
+    ConstructorUserPermissions:
+      type: object
+      required: [user, modules]
+      properties:
+        user:
+          type: object
+          required: [telegramId]
+          properties:
+            telegramId: { type: integer }
+            username: { type: string, nullable: true }
+            firstName: { type: string, nullable: true }
+        modules:
+          type: array
+          items:
+            type: object
+            required: [key, label, description, group, globalEnabled]
+            properties:
+              key: { type: string }
+              label: { type: string }
+              description: { type: string }
+              group: { type: string }
+              globalEnabled: { type: boolean }
+              override: { type: boolean, nullable: true }
+
+    ConstructorAdminSummary:
+      type: object
+      required: [id, role, isActive, overrideCount]
+      properties:
+        id: { type: integer }
+        username: { type: string, nullable: true }
+        role: { type: string }
+        isActive: { type: boolean }
+        isMain: { type: boolean }
+        telegramId: { type: integer, nullable: true }
+        overrideCount: { type: integer }
+        overrides:
+          type: object
+          additionalProperties: { type: boolean }
+
+    ConstructorAdminPermissions:
+      type: object
+      required: [admin, modules]
+      properties:
+        admin:
+          type: object
+          required: [id, role, isActive]
+          properties:
+            id: { type: integer }
+            username: { type: string, nullable: true }
+            role: { type: string }
+            isActive: { type: boolean }
+        modules:
+          type: array
+          items:
+            type: object
+            required: [key, label, description, group]
+            properties:
+              key: { type: string }
+              label: { type: string }
+              description: { type: string }
+              group: { type: string }
+              override: { type: boolean, nullable: true }
+
+    PaymentProvider:
+      type: object
+      required: [id, type, label, description, enabled, autonomous, forPhysical, forDigital, requiresVerification, sortOrder, timeoutMinutes, region]
+      properties:
+        id: { type: integer }
+        type: { type: string }
+        label: { type: string }
+        description: { type: string }
+        enabled: { type: boolean }
+        autonomous: { type: boolean }
+        forPhysical: { type: boolean }
+        forDigital: { type: boolean }
+        requiresVerification: { type: boolean }
+        sortOrder: { type: integer }
+        timeoutMinutes: { type: integer }
+        region: { type: string }
+        config:
+          type: object
+          additionalProperties: true
+        buyerInstructions: { type: string, nullable: true }
+        adminSetupHint: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    PaymentProviderUpdate:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        timeoutMinutes: { type: integer }
+        label: { type: string }
+        buyerInstructions: { type: string }
+        config:
+          type: object
+          additionalProperties: true
+
+    PublicPaymentProvider:
+      type: object
+      required: [type, label, autonomous, forPhysical, forDigital, timeoutMinutes]
+      properties:
+        type: { type: string }
+        label: { type: string }
+        autonomous: { type: boolean }
+        forPhysical: { type: boolean }
+        forDigital: { type: boolean }
+        timeoutMinutes: { type: integer }
+        buyerInstructions: { type: string, nullable: true }
+
+    Gift:
+      type: object
+      required: [id, productId, recipientTelegramId, giftedByAdminId, acknowledged, createdAt]
+      properties:
+        id: { type: integer }
+        productId: { type: integer }
+        unitId: { type: integer, nullable: true }
+        recipientTelegramId: { type: integer }
+        giftedByAdminId: { type: integer }
+        message: { type: string, nullable: true }
+        acknowledged: { type: boolean }
+        acknowledgedAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    SendGiftInput:
+      type: object
+      required: [productId, recipientTelegramId]
+      properties:
+        productId: { type: integer }
+        recipientTelegramId: { type: integer }
+        message: { type: string }
+
+    GiftSentResponse:
+      type: object
+      required: [ok, giftId]
+      properties:
+        ok: { type: boolean }
+        giftId: { type: integer }
+        recipient:
+          type: object
+          properties:
+            telegramId: { type: integer }
+            username: { type: string, nullable: true }
+        product:
+          type: object
+          properties:
+            id: { type: integer }
+            title: { type: string }
+        unit:
+          type: object
+          nullable: true
+          properties:
+            id: { type: integer }
+            address: { type: string }
+
+    Founder:
+      type: object
+      required: [id, tier, isActive, createdAt]
+      properties:
+        id: { type: integer }
+        telegramId: { type: integer, nullable: true }
+        email: { type: string, nullable: true }
+        displayName: { type: string, nullable: true }
+        tier: { type: string }
+        isActive: { type: boolean }
+        addedById: { type: integer, nullable: true }
+        lastLoginAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    AddFounderInput:
+      type: object
+      properties:
+        telegramId: { type: integer }
+        email: { type: string }
+        displayName: { type: string }
+        tier: { type: string }
+
+    ProductUnit:
+      type: object
+      required: [id, productId, address, status, createdAt]
+      properties:
+        id: { type: integer }
+        productId: { type: integer }
+        address: { type: string }
+        locationPhotos:
+          type: array
+          items: { type: string }
+        lat: { type: string, nullable: true }
+        lng: { type: string, nullable: true }
+        placementNote: { type: string, nullable: true }
+        status: { type: string }
+        reservedByTelegramId: { type: integer, nullable: true }
+        reservedUntil: { type: string, format: date-time, nullable: true }
+        orderId: { type: integer, nullable: true }
+        placedByAdminId: { type: integer, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CreateProductUnitInput:
+      type: object
+      required: [address]
+      properties:
+        address: { type: string }
+        locationPhotos:
+          type: array
+          items: { type: string }
+        lat: { type: number }
+        lng: { type: number }
+        placementNote: { type: string }
+
+    UpdateProductUnitInput:
+      type: object
+      properties:
+        address: { type: string }
+        locationPhotos:
+          type: array
+          items: { type: string }
+        lat: { type: number }
+        lng: { type: number }
+        placementNote: { type: string }
+        status: { type: string }

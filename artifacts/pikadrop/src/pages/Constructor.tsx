@@ -1,0 +1,1130 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Settings,
+  CreditCard,
+  Users,
+  Shield,
+  Crown,
+  ChevronDown,
+  ChevronUp,
+  Check,
+  X,
+  Search,
+  RotateCcw,
+  UserPlus,
+  AlertTriangle,
+} from "lucide-react";
+import {
+  useListConstructorModules,
+  usePatchConstructorModule,
+  useListPaymentProviders,
+  useUpdatePaymentProvider,
+  useListConstructorUsers,
+  useGetConstructorUserPermissions,
+  useSetConstructorUserPermissions,
+  useListConstructorAdmins,
+  useGetConstructorAdminPermissions,
+  useSetConstructorAdminPermissions,
+  useListFounders,
+  useAddFounder,
+  useRemoveFounder,
+  useTransferSuperFounder,
+  type ConstructorModule,
+  type PaymentProvider,
+  type ConstructorUserSummary,
+  type ConstructorAdminSummary,
+  type Founder,
+  getListConstructorModulesQueryKey,
+  getListPaymentProvidersQueryKey,
+  getListConstructorUsersQueryKey,
+  getListConstructorAdminsQueryKey,
+  getListFoundersQueryKey,
+  getGetConstructorUserPermissionsQueryKey,
+  getGetConstructorAdminPermissionsQueryKey,
+} from "@workspace/api-client-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+const GROUP_ICONS: Record<string, React.ReactNode> = {
+  buyer: <Users className="w-4 h-4" />,
+  buyer_privacy: <Shield className="w-4 h-4" />,
+  products: <Settings className="w-4 h-4" />,
+  security: <Shield className="w-4 h-4" />,
+  bot: <Settings className="w-4 h-4" />,
+  admin_sales: <Users className="w-4 h-4" />,
+  admin_location: <Settings className="w-4 h-4" />,
+  payments_config: <CreditCard className="w-4 h-4" />,
+};
+
+const PROVIDER_COLORS: Record<string, string> = {
+  ton: "bg-blue-500/20 text-blue-400 border-blue-500/30",
+  tron: "bg-red-500/20 text-red-400 border-red-500/30",
+  telegram_stars: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
+  cryptobot: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30",
+  monero: "bg-orange-500/20 text-orange-400 border-orange-500/30",
+  lightning: "bg-yellow-500/20 text-yellow-300 border-yellow-500/30",
+  nowpayments: "bg-purple-500/20 text-purple-400 border-purple-500/30",
+  coinbase: "bg-blue-600/20 text-blue-300 border-blue-600/30",
+  stripe: "bg-indigo-500/20 text-indigo-400 border-indigo-500/30",
+  interac: "bg-green-500/20 text-green-400 border-green-500/30",
+  zelle: "bg-purple-600/20 text-purple-300 border-purple-600/30",
+  manual: "bg-zinc-500/20 text-zinc-400 border-zinc-500/30",
+};
+
+const REGION_FLAGS: Record<string, string> = {
+  global: "🌍",
+  canada: "🇨🇦",
+  usa: "🇺🇸",
+};
+
+function ModuleBadge({ module }: { module: ConstructorModule }) {
+  if (module.scope === "auto") return <span className="text-[9px] font-black tracking-widest">🤖 АВТО</span>;
+  if (module.key.includes("anonymous") || module.key.includes("privacy"))
+    return <span className="text-[9px] font-black tracking-widest">🔐 АНОНІМНО</span>;
+  return <span className="text-[9px] font-black tracking-widest">❗ РУЧНЕ</span>;
+}
+
+function GlobalModulesTab() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: modules, isLoading } = useListConstructorModules();
+  const patchModule = usePatchConstructorModule();
+
+  const grouped = modules?.reduce((acc, mod) => {
+    if (!acc[mod.group]) acc[mod.group] = [];
+    acc[mod.group].push(mod);
+    return acc;
+  }, {} as Record<string, ConstructorModule[]>) ?? {};
+
+  const handleToggle = (key: string, enabled: boolean) => {
+    patchModule.mutate(
+      { key, data: { enabled } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListConstructorModulesQueryKey() });
+          toast({ description: "Модуль оновлено" });
+        },
+        onError: () => {
+          toast({ description: "Помилка оновлення", variant: "destructive" });
+        },
+      }
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12 text-muted-foreground text-sm">
+        Завантаження…
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {Object.entries(grouped).map(([group, mods]) => {
+        const enabledCount = mods.filter((m) => m.enabled).length;
+        return (
+          <div
+            key={group}
+            className="rounded-2xl bg-card border border-border/50 overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-border/30 flex items-center gap-3 bg-muted/30">
+              <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center text-primary">
+                {GROUP_ICONS[group] || <Settings className="w-4 h-4" />}
+              </div>
+              <div className="flex-1">
+                <p className="font-bold text-sm uppercase tracking-widest">{group}</p>
+                <p className="text-[10px] text-muted-foreground font-mono">
+                  {enabledCount}/{mods.length} активно
+                </p>
+              </div>
+            </div>
+            <div className="divide-y divide-border/20">
+              {mods.map((mod) => (
+                <div key={mod.key} className="p-3 flex items-center gap-3 group">
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold text-sm">{mod.label}</p>
+                      <ModuleBadge module={mod} />
+                    </div>
+                    <p className="text-[11px] text-muted-foreground leading-tight">
+                      {mod.description}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div
+                      className={`w-2 h-2 rounded-full ${
+                        mod.enabled
+                          ? "bg-emerald-400"
+                          : mod.defaultEnabled
+                          ? "bg-zinc-500"
+                          : "bg-red-400"
+                      }`}
+                    />
+                    <Switch
+                      checked={mod.enabled}
+                      onCheckedChange={(v) => handleToggle(mod.key, v)}
+                      disabled={patchModule.isPending}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function PaymentProvidersTab() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: providers, isLoading } = useListPaymentProviders();
+  const updateProvider = useUpdatePaymentProvider();
+
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  const [editForm, setEditForm] = useState<Record<number, Partial<PaymentProvider>>>({});
+
+  const toggleExpand = (id: number) => {
+    setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+    if (!editForm[id] && providers) {
+      const p = providers.find((pr) => pr.id === id);
+      if (p) {
+        setEditForm((prev) => ({
+          ...prev,
+          [id]: {
+            enabled: p.enabled,
+            timeoutMinutes: p.timeoutMinutes,
+            buyerInstructions: p.buyerInstructions ?? "",
+          },
+        }));
+      }
+    }
+  };
+
+  const handleSave = (provider: PaymentProvider) => {
+    const form = editForm[provider.id];
+    if (!form) return;
+
+    updateProvider.mutate(
+      {
+        type: provider.type,
+        data: {
+          enabled: form.enabled,
+          timeoutMinutes: form.timeoutMinutes,
+          buyerInstructions: form.buyerInstructions || undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListPaymentProvidersQueryKey() });
+          toast({ description: `${provider.label} оновлено` });
+        },
+        onError: () => {
+          toast({ description: "Помилка оновлення", variant: "destructive" });
+        },
+      }
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12 text-muted-foreground text-sm">
+        Завантаження…
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {providers?.map((provider) => {
+        const isExpanded = expanded[provider.id];
+        const form = editForm[provider.id] ?? provider;
+        const colorClass = PROVIDER_COLORS[provider.type] || PROVIDER_COLORS.manual;
+
+        return (
+          <div
+            key={provider.id}
+            className={`rounded-2xl border overflow-hidden ${colorClass}`}
+          >
+            <button
+              type="button"
+              onClick={() => toggleExpand(provider.id)}
+              className="w-full p-4 flex items-center gap-3 text-left"
+            >
+              <div className="flex-1 space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="font-black text-base uppercase tracking-wide">
+                    {provider.label}
+                  </p>
+                  <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-current/20">
+                    {REGION_FLAGS[provider.region] || "🌍"}
+                  </span>
+                  {provider.autonomous ? (
+                    <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-current/20">
+                      🤖 АВТОНОМНИЙ
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-current/20">
+                      ❗ РУЧНЕ ПІДТВЕРДЖЕННЯ
+                    </span>
+                  )}
+                  {provider.requiresVerification && (
+                    <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-300">
+                      ⚠️ KYC
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] opacity-90">{provider.description}</p>
+                <div className="flex items-center gap-2 text-[10px] font-mono">
+                  {provider.forPhysical && <span>📦 Фізичні</span>}
+                  {provider.forDigital && <span>💾 Цифрові</span>}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <div
+                  className={`w-3 h-3 rounded-full ${
+                    provider.enabled ? "bg-emerald-400" : "bg-red-400"
+                  }`}
+                />
+                {isExpanded ? (
+                  <ChevronUp className="w-5 h-5" />
+                ) : (
+                  <ChevronDown className="w-5 h-5" />
+                )}
+              </div>
+            </button>
+
+            {isExpanded && (
+              <div className="border-t border-current/20 p-4 space-y-3 bg-background/5">
+                <div className="flex items-center justify-between p-3 rounded-lg bg-background/50">
+                  <span className="font-semibold text-sm">Активний</span>
+                  <Switch
+                    checked={form.enabled ?? provider.enabled}
+                    onCheckedChange={(v) =>
+                      setEditForm((prev) => ({
+                        ...prev,
+                        [provider.id]: { ...prev[provider.id], enabled: v },
+                      }))
+                    }
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold uppercase tracking-widest opacity-70">
+                    Таймаут (хвилини)
+                  </label>
+                  <Input
+                    type="number"
+                    value={form.timeoutMinutes ?? provider.timeoutMinutes}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({
+                        ...prev,
+                        [provider.id]: {
+                          ...prev[provider.id],
+                          timeoutMinutes: Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="bg-background/50"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold uppercase tracking-widest opacity-70">
+                    Інструкції для покупця
+                  </label>
+                  <Textarea
+                    value={form.buyerInstructions ?? provider.buyerInstructions ?? ""}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({
+                        ...prev,
+                        [provider.id]: {
+                          ...prev[provider.id],
+                          buyerInstructions: e.target.value,
+                        },
+                      }))
+                    }
+                    rows={3}
+                    className="bg-background/50"
+                  />
+                </div>
+
+                {provider.adminSetupHint && (
+                  <div className="p-3 rounded-lg bg-background/50 border border-border/30">
+                    <p className="text-[10px] font-bold uppercase tracking-widest opacity-70 mb-2">
+                      Як підключити:
+                    </p>
+                    <pre className="text-[10px] font-mono whitespace-pre-wrap opacity-80 leading-relaxed">
+                      {provider.adminSetupHint}
+                    </pre>
+                  </div>
+                )}
+
+                <Button
+                  onClick={() => handleSave(provider)}
+                  disabled={updateProvider.isPending}
+                  className="w-full"
+                  size="sm"
+                >
+                  Зберегти
+                </Button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function BuyerPermissionsPanel({ telegramId }: { telegramId: number }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: perms, isLoading } = useGetConstructorUserPermissions(telegramId);
+  const setPerms = useSetConstructorUserPermissions();
+
+  const [overrides, setOverrides] = useState<Record<string, boolean | null>>({});
+
+  const handleOverride = (key: string, value: boolean | null) => {
+    setOverrides((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSave = () => {
+    setPerms.mutate(
+      { id: telegramId, data: overrides },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({
+            queryKey: getGetConstructorUserPermissionsQueryKey(telegramId),
+          });
+          queryClient.invalidateQueries({ queryKey: getListConstructorUsersQueryKey() });
+          toast({ description: "Дозволи оновлено" });
+        },
+        onError: () => {
+          toast({ description: "Помилка оновлення", variant: "destructive" });
+        },
+      }
+    );
+  };
+
+  const handleReset = () => {
+    const reset: Record<string, boolean | null> = {};
+    perms?.modules.forEach((m) => {
+      reset[m.key] = null;
+    });
+    setOverrides(reset);
+  };
+
+  if (isLoading) {
+    return <div className="text-sm text-muted-foreground py-4">Завантаження…</div>;
+  }
+
+  if (!perms) return null;
+
+  const grouped = perms.modules.reduce((acc, mod) => {
+    if (!acc[mod.group]) acc[mod.group] = [];
+    acc[mod.group].push(mod);
+    return acc;
+  }, {} as Record<string, typeof perms.modules>);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border/50">
+        <Users className="w-5 h-5 text-primary shrink-0" />
+        <div className="flex-1">
+          <p className="font-bold text-sm">
+            {perms.user.firstName || perms.user.username || `ID ${perms.user.telegramId}`}
+          </p>
+          {perms.user.username && (
+            <p className="text-xs text-muted-foreground">@{perms.user.username}</p>
+          )}
+        </div>
+        <Button onClick={handleReset} variant="outline" size="sm">
+          <RotateCcw className="w-3 h-3 mr-1" />
+          Скинути всі
+        </Button>
+      </div>
+
+      {Object.entries(grouped).map(([group, mods]) => (
+        <div key={group} className="rounded-xl bg-card border border-border/50 overflow-hidden">
+          <div className="px-3 py-2 bg-muted/30 border-b border-border/30 font-bold text-xs uppercase tracking-widest">
+            {group}
+          </div>
+          <div className="divide-y divide-border/20">
+            {mods.map((mod) => {
+              const currentOverride =
+                overrides[mod.key] !== undefined ? overrides[mod.key] : mod.override;
+              const effectiveState =
+                currentOverride !== null ? currentOverride : mod.globalEnabled;
+
+              return (
+                <div key={mod.key} className="p-3 flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm">{mod.label}</p>
+                    <p className="text-[10px] text-muted-foreground">{mod.description}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div
+                      className={`w-2 h-2 rounded-full ${
+                        currentOverride === null
+                          ? "bg-zinc-500"
+                          : effectiveState
+                          ? "bg-emerald-400"
+                          : "bg-red-400"
+                      }`}
+                    />
+                    <select
+                      value={
+                        currentOverride === null
+                          ? "inherit"
+                          : currentOverride
+                          ? "on"
+                          : "off"
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        handleOverride(
+                          mod.key,
+                          val === "inherit" ? null : val === "on"
+                        );
+                      }}
+                      className="text-xs bg-background border border-border rounded px-2 py-1"
+                    >
+                      <option value="inherit">
+                        Глобально ({mod.globalEnabled ? "✓" : "✗"})
+                      </option>
+                      <option value="on">Примусово ВКЛ</option>
+                      <option value="off">Примусово ВИКЛ</option>
+                    </select>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      <Button onClick={handleSave} disabled={setPerms.isPending} className="w-full">
+        Зберегти зміни
+      </Button>
+    </div>
+  );
+}
+
+function BuyersTab() {
+  const { data: buyers, isLoading } = useListConstructorUsers();
+  const [search, setSearch] = useState("");
+  const [selectedBuyer, setSelectedBuyer] = useState<number | null>(null);
+
+  const filtered = buyers?.filter((b) => {
+    const q = search.toLowerCase();
+    return (
+      b.username?.toLowerCase().includes(q) ||
+      b.firstName?.toLowerCase().includes(q) ||
+      String(b.telegramId).includes(q)
+    );
+  });
+
+  if (selectedBuyer) {
+    return (
+      <div className="space-y-3">
+        <Button onClick={() => setSelectedBuyer(null)} variant="outline" size="sm">
+          ← Назад до списку
+        </Button>
+        <BuyerPermissionsPanel telegramId={selectedBuyer} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Пошук за ім'ям, username або ID…"
+          className="pl-10"
+        />
+      </div>
+
+      {isLoading ? (
+        <div className="text-sm text-muted-foreground py-8 text-center">Завантаження…</div>
+      ) : (
+        <div className="space-y-2">
+          {filtered?.map((buyer) => (
+            <button
+              key={buyer.telegramId}
+              onClick={() => setSelectedBuyer(buyer.telegramId)}
+              className="w-full p-3 rounded-xl bg-card border border-border/50 hover:border-primary/50 transition-colors text-left flex items-center gap-3"
+            >
+              <div className="flex-1 min-w-0">
+                <p className="font-bold text-sm truncate">
+                  {buyer.firstName || buyer.username || `User ${buyer.telegramId}`}
+                </p>
+                {buyer.username && (
+                  <p className="text-xs text-muted-foreground">@{buyer.username}</p>
+                )}
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-[10px] font-mono text-muted-foreground">
+                    ID {buyer.telegramId}
+                  </span>
+                  {buyer.isBanned && (
+                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">
+                      БАН
+                    </span>
+                  )}
+                  {(buyer.purchaseCount ?? 0) > 0 && (
+                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">
+                      {buyer.purchaseCount} купівель
+                    </span>
+                  )}
+                  {buyer.overrideCount > 0 && (
+                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">
+                      {buyer.overrideCount} перевизначень
+                    </span>
+                  )}
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdminPermissionsPanel({ adminId }: { adminId: number }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: perms, isLoading } = useGetConstructorAdminPermissions(adminId);
+  const setPerms = useSetConstructorAdminPermissions();
+
+  const [overrides, setOverrides] = useState<Record<string, boolean | null>>({});
+
+  const handleOverride = (key: string, value: boolean | null) => {
+    setOverrides((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSave = () => {
+    setPerms.mutate(
+      { id: adminId, data: overrides },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({
+            queryKey: getGetConstructorAdminPermissionsQueryKey(adminId),
+          });
+          queryClient.invalidateQueries({ queryKey: getListConstructorAdminsQueryKey() });
+          toast({ description: "Дозволи адміна оновлено" });
+        },
+        onError: () => {
+          toast({ description: "Помилка оновлення", variant: "destructive" });
+        },
+      }
+    );
+  };
+
+  const handleReset = () => {
+    const reset: Record<string, boolean | null> = {};
+    perms?.modules.forEach((m) => {
+      reset[m.key] = null;
+    });
+    setOverrides(reset);
+  };
+
+  if (isLoading) {
+    return <div className="text-sm text-muted-foreground py-4">Завантаження…</div>;
+  }
+
+  if (!perms) return null;
+
+  const grouped = perms.modules.reduce((acc, mod) => {
+    if (!acc[mod.group]) acc[mod.group] = [];
+    acc[mod.group].push(mod);
+    return acc;
+  }, {} as Record<string, typeof perms.modules>);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border/50">
+        <Shield className="w-5 h-5 text-primary shrink-0" />
+        <div className="flex-1">
+          <p className="font-bold text-sm">
+            {perms.admin.username || `Admin #${perms.admin.id}`}
+          </p>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-primary/20 text-primary uppercase">
+              {perms.admin.role}
+            </span>
+            {!perms.admin.isActive && (
+              <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">
+                ДЕАКТИВОВАНО
+              </span>
+            )}
+          </div>
+        </div>
+        <Button onClick={handleReset} variant="outline" size="sm">
+          <RotateCcw className="w-3 h-3 mr-1" />
+          Скинути
+        </Button>
+      </div>
+
+      {Object.entries(grouped).map(([group, mods]) => (
+        <div key={group} className="rounded-xl bg-card border border-border/50 overflow-hidden">
+          <div className="px-3 py-2 bg-muted/30 border-b border-border/30 font-bold text-xs uppercase tracking-widest">
+            {group}
+          </div>
+          <div className="divide-y divide-border/20">
+            {mods.map((mod) => {
+              const currentOverride =
+                overrides[mod.key] !== undefined ? overrides[mod.key] : mod.override;
+
+              return (
+                <div key={mod.key} className="p-3 flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm">{mod.label}</p>
+                    <p className="text-[10px] text-muted-foreground">{mod.description}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div
+                      className={`w-2 h-2 rounded-full ${
+                        currentOverride === null
+                          ? "bg-zinc-500"
+                          : currentOverride
+                          ? "bg-emerald-400"
+                          : "bg-red-400"
+                      }`}
+                    />
+                    <select
+                      value={
+                        currentOverride === null
+                          ? "inherit"
+                          : currentOverride
+                          ? "on"
+                          : "off"
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        handleOverride(
+                          mod.key,
+                          val === "inherit" ? null : val === "on"
+                        );
+                      }}
+                      className="text-xs bg-background border border-border rounded px-2 py-1"
+                    >
+                      <option value="inherit">За замовчуванням</option>
+                      <option value="on">Примусово ВКЛ</option>
+                      <option value="off">Примусово ВИКЛ</option>
+                    </select>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      <Button onClick={handleSave} disabled={setPerms.isPending} className="w-full">
+        Зберегти зміни
+      </Button>
+    </div>
+  );
+}
+
+function AdminsTab() {
+  const { data: admins, isLoading } = useListConstructorAdmins();
+  const [selectedAdmin, setSelectedAdmin] = useState<number | null>(null);
+
+  if (selectedAdmin) {
+    return (
+      <div className="space-y-3">
+        <Button onClick={() => setSelectedAdmin(null)} variant="outline" size="sm">
+          ← Назад до списку
+        </Button>
+        <AdminPermissionsPanel adminId={selectedAdmin} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {isLoading ? (
+        <div className="text-sm text-muted-foreground py-8 text-center">Завантаження…</div>
+      ) : (
+        <div className="space-y-2">
+          {admins?.map((admin) => (
+            <button
+              key={admin.id}
+              onClick={() => setSelectedAdmin(admin.id)}
+              className="w-full p-3 rounded-xl bg-card border border-border/50 hover:border-primary/50 transition-colors text-left flex items-center gap-3"
+            >
+              <div className="flex-1 min-w-0">
+                <p className="font-bold text-sm truncate">
+                  {admin.username || `Admin #${admin.id}`}
+                </p>
+                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                  <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-primary/20 text-primary uppercase">
+                    {admin.role}
+                  </span>
+                  {admin.isMain && (
+                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">
+                      👑 ГОЛОВНИЙ
+                    </span>
+                  )}
+                  {!admin.isActive && (
+                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">
+                      ДЕАКТИВОВАНО
+                    </span>
+                  )}
+                  {admin.overrideCount > 0 && (
+                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-400">
+                      {admin.overrideCount} перевизначень
+                    </span>
+                  )}
+                  {admin.telegramId && (
+                    <span className="text-[10px] font-mono text-muted-foreground">
+                      TG: {admin.telegramId}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FoundersTab() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data, isLoading } = useListFounders();
+  const addFounder = useAddFounder();
+  const removeFounder = useRemoveFounder();
+  const transfer = useTransferSuperFounder();
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [newTgId, setNewTgId] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newDisplayName, setNewDisplayName] = useState("");
+  const [newTier, setNewTier] = useState("founder");
+  const [transferTarget, setTransferTarget] = useState("");
+
+  const handleAdd = () => {
+    if (!newTgId && !newEmail) {
+      toast({ description: "Вкажіть Telegram ID або email", variant: "destructive" });
+      return;
+    }
+    addFounder.mutate(
+      {
+        data: {
+          telegramId: newTgId ? Number(newTgId) : undefined,
+          email: newEmail || undefined,
+          displayName: newDisplayName || undefined,
+          tier: newTier,
+        },
+      },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListFoundersQueryKey() });
+          setAddOpen(false);
+          setNewTgId("");
+          setNewEmail("");
+          setNewDisplayName("");
+          setNewTier("founder");
+          toast({ description: "Засновника додано" });
+        },
+        onError: () => {
+          toast({ description: "Помилка додавання", variant: "destructive" });
+        },
+      }
+    );
+  };
+
+  const handleRemove = (id: number) => {
+    if (!confirm("Видалити засновника?")) return;
+    removeFounder.mutate(
+      { id },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListFoundersQueryKey() });
+          toast({ description: "Засновника видалено" });
+        },
+        onError: () => {
+          toast({ description: "Помилка видалення", variant: "destructive" });
+        },
+      }
+    );
+  };
+
+  const handleTransfer = () => {
+    if (!transferTarget) {
+      toast({ description: "Вкажіть ID засновника", variant: "destructive" });
+      return;
+    }
+    transfer.mutate(
+      { data: { targetFounderId: Number(transferTarget), confirmPhrase: "TRANSFER" } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListFoundersQueryKey() });
+          setTransferOpen(false);
+          setTransferTarget("");
+          toast({ description: "Права super_founder передано" });
+        },
+        onError: () => {
+          toast({ description: "Помилка передачі прав", variant: "destructive" });
+        },
+      }
+    );
+  };
+
+  const tierIcons: Record<string, string> = {
+    super_founder: "👑👑👑",
+    founder: "👑👑",
+    owner: "👑",
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Button onClick={() => setAddOpen(true)} className="flex-1">
+          <UserPlus className="w-4 h-4 mr-1" />
+          Додати засновника
+        </Button>
+        <Button onClick={() => setTransferOpen(true)} variant="outline">
+          <Crown className="w-4 h-4 mr-1" />
+          Передати права
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <div className="text-sm text-muted-foreground py-8 text-center">Завантаження…</div>
+      ) : (
+        <div className="space-y-2">
+          {data?.founders.map((founder) => (
+            <div
+              key={founder.id}
+              className="p-4 rounded-xl bg-card border border-border/50 flex items-center gap-3"
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="font-bold text-sm">
+                    {founder.displayName || founder.email || `ID ${founder.telegramId}`}
+                  </p>
+                  <span className="text-base">{tierIcons[founder.tier] || "👤"}</span>
+                  <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-primary/20 text-primary uppercase">
+                    {founder.tier}
+                  </span>
+                  {!founder.isActive && (
+                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">
+                      ДЕАКТИВОВАНО
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 mt-1 text-[10px] text-muted-foreground font-mono">
+                  {founder.telegramId && <span>TG: {founder.telegramId}</span>}
+                  {founder.email && <span>{founder.email}</span>}
+                </div>
+              </div>
+              {founder.tier !== "super_founder" && (
+                <Button
+                  onClick={() => handleRemove(founder.id)}
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive"
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Додати засновника</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <label className="text-xs font-bold">Telegram ID</label>
+              <Input
+                type="number"
+                value={newTgId}
+                onChange={(e) => setNewTgId(e.target.value)}
+                placeholder="12345678"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-bold">Email (альтернативно)</label>
+              <Input
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="founder@example.com"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-bold">Ім'я (опціонально)</label>
+              <Input
+                value={newDisplayName}
+                onChange={(e) => setNewDisplayName(e.target.value)}
+                placeholder="John Doe"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-bold">Рівень</label>
+              <Select value={newTier} onValueChange={setNewTier}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="owner">👑 Owner</SelectItem>
+                  <SelectItem value="founder">👑👑 Founder</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              Скасувати
+            </Button>
+            <Button onClick={handleAdd} disabled={addFounder.isPending}>
+              Додати
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Передати права Super Founder</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-start gap-2">
+              <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-300 leading-relaxed">
+                <strong>УВАГА:</strong> Ви передасте ВСІ права super_founder іншому засновнику.
+                Ви втратите можливість керувати іншими засновниками.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-bold">ID засновника (з списку вище)</label>
+              <Input
+                type="number"
+                value={transferTarget}
+                onChange={(e) => setTransferTarget(e.target.value)}
+                placeholder="Founder ID"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTransferOpen(false)}>
+              Скасувати
+            </Button>
+            <Button
+              onClick={handleTransfer}
+              disabled={transfer.isPending}
+              variant="destructive"
+            >
+              Підтвердити передачу
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export default function Constructor() {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center">
+          <Settings className="w-5 h-5 text-primary" />
+        </div>
+        <div>
+          <h2 className="text-2xl font-display font-black tracking-tight text-primary">
+            Конструктор сайту
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Керування модулями, платіжними методами та правами доступу
+          </p>
+        </div>
+      </div>
+
+      <Tabs defaultValue="global" className="w-full">
+        <ScrollArea className="w-full">
+          <TabsList className="inline-flex min-w-max w-full">
+            <TabsTrigger value="global" className="flex-1">
+              <Settings className="w-4 h-4 mr-1" />
+              Глобальні модулі
+            </TabsTrigger>
+            <TabsTrigger value="payments" className="flex-1">
+              <CreditCard className="w-4 h-4 mr-1" />
+              Платіжні методи
+            </TabsTrigger>
+            <TabsTrigger value="buyers" className="flex-1">
+              <Users className="w-4 h-4 mr-1" />
+              Покупці
+            </TabsTrigger>
+            <TabsTrigger value="admins" className="flex-1">
+              <Shield className="w-4 h-4 mr-1" />
+              Адміни
+            </TabsTrigger>
+            <TabsTrigger value="founders" className="flex-1">
+              <Crown className="w-4 h-4 mr-1" />
+              Засновники
+            </TabsTrigger>
+          </TabsList>
+        </ScrollArea>
+
+        <TabsContent value="global" className="mt-4">
+          <GlobalModulesTab />
+        </TabsContent>
+
+        <TabsContent value="payments" className="mt-4">
+          <PaymentProvidersTab />
+        </TabsContent>
+
+        <TabsContent value="buyers" className="mt-4">
+          <BuyersTab />
+        </TabsContent>
+
+        <TabsContent value="admins" className="mt-4">
+          <AdminsTab />
+        </TabsContent>
+
+        <TabsContent value="founders" className="mt-4">
+          <FoundersTab />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
