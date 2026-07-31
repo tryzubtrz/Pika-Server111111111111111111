@@ -1379,15 +1379,37 @@ function PlatformTab() {
     <div className="space-y-4">
       {/* Email Warning */}
       {platformSettings?.emailConfigured === false && (
-        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
-          <div className="flex-1 space-y-1">
-            <p className="font-bold text-sm text-amber-300">
-              Email не налаштовано — реєстрація через пошту не відправляє листи
-            </p>
-            <p className="text-xs text-amber-200/80 leading-relaxed">
-              Встановіть RESEND_API_KEY в налаштуваннях середовища або перегляньте коди в консолі сервера
-            </p>
+        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+            <div className="flex-1 space-y-1">
+              <p className="font-bold text-sm text-amber-300">
+                Email не налаштовано — листи не відправляються
+              </p>
+              <p className="text-xs text-amber-200/70 leading-relaxed">
+                Налаштуйте один з варіантів нижче в розділі <strong>Secrets</strong> (замок у бічній панелі Replit)
+              </p>
+            </div>
+          </div>
+          {/* Option A: SMTP */}
+          <div className="rounded-xl bg-black/30 border border-amber-500/20 p-3 space-y-2">
+            <p className="text-xs font-bold text-amber-300 uppercase tracking-widest">Варіант A — SMTP (Gmail та ін.)</p>
+            <p className="text-xs text-muted-foreground">Для Gmail: увімкніть двоетапну верифікацію → <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" className="text-primary underline">App passwords</a> → створіть пароль для «Mail»</p>
+            <div className="grid grid-cols-1 gap-1 font-mono text-[11px] text-amber-200/90">
+              <div className="flex gap-2"><span className="text-muted-foreground w-28 shrink-0">SMTP_HOST</span><span>smtp.gmail.com</span></div>
+              <div className="flex gap-2"><span className="text-muted-foreground w-28 shrink-0">SMTP_PORT</span><span>587</span></div>
+              <div className="flex gap-2"><span className="text-muted-foreground w-28 shrink-0">SMTP_USER</span><span>ваш@gmail.com</span></div>
+              <div className="flex gap-2"><span className="text-muted-foreground w-28 shrink-0">SMTP_PASS</span><span>пароль-застосунку</span></div>
+              <div className="flex gap-2"><span className="text-muted-foreground w-28 shrink-0">EMAIL_FROM</span><span>ваш@gmail.com</span></div>
+            </div>
+          </div>
+          {/* Option B: Resend */}
+          <div className="rounded-xl bg-black/30 border border-amber-500/20 p-3 space-y-2">
+            <p className="text-xs font-bold text-amber-300 uppercase tracking-widest">Варіант B — Resend (безкоштовно)</p>
+            <p className="text-xs text-muted-foreground">Зареєструйтеся на <a href="https://resend.com" target="_blank" rel="noopener" className="text-primary underline">resend.com</a> → API Keys → Create API Key</p>
+            <div className="font-mono text-[11px] text-amber-200/90 flex gap-2">
+              <span className="text-muted-foreground w-28 shrink-0">RESEND_API_KEY</span><span>re_xxxxxxxx</span>
+            </div>
           </div>
         </div>
       )}

@@ -10,6 +10,7 @@ import { eq, inArray } from "drizzle-orm";
 import { requireMainAdmin } from "../middlewares/adminAuth";
 import { invalidateBotConfigCache } from "../lib/telegramApi";
 import { getMaxOpenInvoices, setMaxOpenInvoices } from "../lib/features";
+import { isEmailConfigured } from "../lib/sendEmail";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -43,7 +44,7 @@ router.get("/admin/platform-settings", requireMainAdmin, async (_req, res): Prom
   }
   const tokenRow = rows.find((r) => r.key === "telegram_bot_token");
   const maxInvoices = await getMaxOpenInvoices();
-  const emailConfigured = !!process.env.RESEND_API_KEY;
+  const emailConfigured = isEmailConfigured();
   res.json({
     ...map,
     has_bot_token: !!tokenRow?.value,
