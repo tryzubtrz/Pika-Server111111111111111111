@@ -274,6 +274,33 @@ export interface UserSession {
   user?: TelegramUser;
 }
 
+export type ActiveOrderNetwork = typeof ActiveOrderNetwork[keyof typeof ActiveOrderNetwork];
+
+
+export const ActiveOrderNetwork = {
+  ton: 'ton',
+  tron: 'tron',
+} as const;
+
+/**
+ * A pending crypto payment that has not yet expired, belonging to the current buyer
+ */
+export interface ActiveOrder {
+  /** Payment code (used as poll key and TON memo) */
+  code: string;
+  productId?: number | null;
+  productTitle?: string | null;
+  /** Wallet address to send USDT to */
+  address: string;
+  /** Exact USDT amount to send */
+  amount: number;
+  network: ActiveOrderNetwork;
+  expiresAt: string;
+  fiatAmount: number;
+  fiatCurrency: string;
+  referralDiscountPercent?: number;
+}
+
 export interface Order {
   id: number;
   productId: number;

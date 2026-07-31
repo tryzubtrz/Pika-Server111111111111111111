@@ -21,6 +21,7 @@ import type {
 
 import type {
   AcknowledgeGift200,
+  ActiveOrder,
   AddFounder200,
   AddFounderInput,
   AdminAccount,
@@ -1625,6 +1626,153 @@ export const useSetAuthModeSetting = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getSetAuthModeSettingMutationOptions(options));
+    }
+
+export const getGetActiveOrdersUrl = () => {
+
+
+
+
+  return `/api/orders/active`
+}
+
+/**
+ * @summary Get the current buyer's active (pending, non-expired) crypto payments
+ */
+export const getActiveOrders = async ( options?: RequestInit): Promise<ActiveOrder[]> => {
+
+  return customFetch<ActiveOrder[]>(getGetActiveOrdersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetActiveOrdersQueryKey = () => {
+    return [
+    `/api/orders/active`
+    ] as const;
+    }
+
+
+export const getGetActiveOrdersQueryOptions = <TData = Awaited<ReturnType<typeof getActiveOrders>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getActiveOrders>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetActiveOrdersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getActiveOrders>>> = ({ signal }) => getActiveOrders({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getActiveOrders>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetActiveOrdersQueryResult = NonNullable<Awaited<ReturnType<typeof getActiveOrders>>>
+export type GetActiveOrdersQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the current buyer's active (pending, non-expired) crypto payments
+ */
+
+export function useGetActiveOrders<TData = Awaited<ReturnType<typeof getActiveOrders>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getActiveOrders>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetActiveOrdersQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCancelActiveOrderUrl = (code: string,) => {
+
+
+
+
+  return `/api/orders/active/${code}`
+}
+
+/**
+ * @summary Cancel a specific pending crypto payment so the buyer can restart with another method
+ */
+export const cancelActiveOrder = async (code: string, options?: RequestInit): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getCancelActiveOrderUrl(code),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getCancelActiveOrderMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelActiveOrder>>, TError,{code: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelActiveOrder>>, TError,{code: string}, TContext> => {
+
+const mutationKey = ['cancelActiveOrder'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelActiveOrder>>, {code: string}> = (props) => {
+          const {code} = props ?? {};
+
+          return  cancelActiveOrder(code,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelActiveOrderMutationResult = NonNullable<Awaited<ReturnType<typeof cancelActiveOrder>>>
+
+    export type CancelActiveOrderMutationError = ErrorType<void>
+
+    /**
+ * @summary Cancel a specific pending crypto payment so the buyer can restart with another method
+ */
+export const useCancelActiveOrder = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelActiveOrder>>, TError,{code: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof cancelActiveOrder>>,
+        TError,
+        {code: string},
+        TContext
+      > => {
+      return useMutation(getCancelActiveOrderMutationOptions(options));
     }
 
 export const getListOrdersUrl = () => {

@@ -14,6 +14,7 @@ import {
   freeClaimsTable,
   settingsTable,
   productViewsTable,
+  paymentProvidersTable,
 } from "@workspace/db";
 import {
   CreateProductBody,
@@ -766,12 +767,21 @@ router.post("/products/:id/create-crypto-invoice", requireUserOrAdmin, async (re
   }
 
   const network: "ton" | "tron" = req.body?.network === "tron" ? "tron" : "ton";
-  const address =
-    network === "tron" ? await getTronReceivingAddress() : await getReceivingAddress();
+  const [addressResult, providerRow] = await Promise.all([
+    network === "tron" ? getTronReceivingAddress() : getReceivingAddress(),
+    db
+      .select({ timeoutMinutes: paymentProvidersTable.timeoutMinutes })
+      .from(paymentProvidersTable)
+      .where(eq(paymentProvidersTable.type, network))
+      .limit(1)
+      .then((rows) => rows[0] ?? null),
+  ]);
+  const address = addressResult;
   if (!address) {
     res.status(502).json({ error: "Payment provider is not configured yet" });
     return;
   }
+  const timeoutMinutes = providerRow?.timeoutMinutes ?? undefined;
 
   // Block banned Telegram users from starting a purchase.
   const tgUser = getTelegramUserFromRequest(req);
@@ -844,6 +854,7 @@ router.post("/products/:id/create-crypto-invoice", requireUserOrAdmin, async (re
         ? { id: tgUser.id, username: tgUser.username, first_name: tgUser.first_name }
         : null,
       emailUserId: emailUser?.id ?? undefined,
+      timeoutMinutes,
     });
     res.json({ ...invoice, referralDiscountPercent: 0 });
   } catch (err) {

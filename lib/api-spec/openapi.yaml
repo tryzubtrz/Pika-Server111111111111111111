@@ -444,6 +444,44 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthMode"
 
+  /orders/active:
+    get:
+      operationId: getActiveOrders
+      tags: [orders]
+      summary: Get the current buyer's active (pending, non-expired) crypto payments
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActiveOrder"
+        "401":
+          description: Not authenticated
+
+  /orders/active/{code}:
+    delete:
+      operationId: cancelActiveOrder
+      tags: [orders]
+      summary: Cancel a specific pending crypto payment so the buyer can restart with another method
+      parameters:
+        - in: path
+          name: code
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          description: Not found or not owned by this buyer
+
   /orders:
     get:
       operationId: listOrders
@@ -3424,6 +3462,39 @@ components:
         user:
           $ref: "#/components/schemas/TelegramUser"
       required: [authenticated]
+
+    ActiveOrder:
+      type: object
+      description: A pending crypto payment that has not yet expired, belonging to the current buyer
+      properties:
+        code:
+          type: string
+          description: Payment code (used as poll key and TON memo)
+        productId:
+          type: integer
+          nullable: true
+        productTitle:
+          type: string
+          nullable: true
+        address:
+          type: string
+          description: Wallet address to send USDT to
+        amount:
+          type: number
+          description: Exact USDT amount to send
+        network:
+          type: string
+          enum: [ton, tron]
+        expiresAt:
+          type: string
+          format: date-time
+        fiatAmount:
+          type: number
+        fiatCurrency:
+          type: string
+        referralDiscountPercent:
+          type: number
+      required: [code, address, amount, network, expiresAt, fiatAmount, fiatCurrency]
 
     Order:
       type: object

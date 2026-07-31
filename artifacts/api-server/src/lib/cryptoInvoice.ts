@@ -4,7 +4,7 @@ import { fiatToUsdt, generatePaymentCode, PAYMENT_WINDOW_MINUTES } from "./tonPa
 import { pickUniqueTronAmount } from "./tronPayments";
 
 /** Max concurrent unpaid invoices a single user may hold. */
-export const MAX_ACTIVE_PENDING_INVOICES = 3;
+export const MAX_ACTIVE_PENDING_INVOICES = 5;
 /** Max invoice creations per rolling window (anti-flood for the pollers). */
 export const MAX_INVOICES_PER_WINDOW = 6;
 export const INVOICE_WINDOW_MS = 10 * 60 * 1000;
@@ -61,6 +61,8 @@ export interface CreateInvoiceParams {
   buyer: { id: number; username?: string; first_name?: string } | null;
   /** Email user ID for email-auth buyers. Mutually exclusive with buyer. */
   emailUserId?: number;
+  /** Override the default payment window (in minutes). Comes from payment_providers.timeout_minutes. */
+  timeoutMinutes?: number;
 }
 
 export interface InvoiceResult {
@@ -83,7 +85,8 @@ export interface InvoiceResult {
 export async function createCryptoInvoice(p: CreateInvoiceParams): Promise<InvoiceResult> {
   const baseUsdt = await fiatToUsdt(p.fiatAmount, p.currency);
   const code = generatePaymentCode();
-  const expiresAt = new Date(Date.now() + PAYMENT_WINDOW_MINUTES * 60 * 1000);
+  const windowMinutes = p.timeoutMinutes ?? PAYMENT_WINDOW_MINUTES;
+  const expiresAt = new Date(Date.now() + windowMinutes * 60 * 1000);
   const baseValues = {
     code,
     network: p.network,

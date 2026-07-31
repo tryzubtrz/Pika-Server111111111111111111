@@ -13,13 +13,17 @@ import {
   useCreateDeliveryRequest,
   useListMyDeliveryRequests,
   useClaimFreeProduct,
+  useGetActiveOrders,
+  useCancelActiveOrder,
   validateDiscount,
   getGetProductQueryKey,
   getListReviewsQueryKey,
   getListProductsQueryKey,
   getGetMyWalletQueryKey,
   getListMyDeliveryRequestsQueryKey,
+  getGetActiveOrdersQueryKey,
   type CreateCryptoInvoiceResponse,
+  type ActiveOrder,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "../lib/i18n";
@@ -44,9 +48,15 @@ export default function ProductDetail() {
   const { data: reviews } = useListReviews(productId);
   const { data: wallet } = useGetMyWallet();
   const { data: myDeliveries } = useListMyDeliveryRequests();
+  const { data: activeOrders } = useGetActiveOrders();
+  const cancelOrder = useCancelActiveOrder();
   const createInvoice = useCreateProductCryptoInvoice();
   const payWithBalance = usePayWithBalance();
   const createReview = useCreateReview();
+
+  // Active crypto payment for this specific product (if any) — used to show "Continue payment"
+  const activeOrderForProduct: ActiveOrder | null =
+    activeOrders?.find((o) => o.productId === productId) ?? null;
 
   const activeDeliveryRequest = myDeliveries?.find(
     (dr) => dr.productId === productId && dr.status !== "delivered",
@@ -437,8 +447,24 @@ export default function ProductDetail() {
           </div>
         )}
 
-        {/* Network selector + buy buttons — hidden when this drop is claimable for free */}
-        {!product.freeClaimable && !soldOut && (
+        {/* Active order banner — shown when the buyer already has a pending payment for this product */}
+        {!product.freeClaimable && !soldOut && activeOrderForProduct && (
+          <div className="space-y-2">
+            <Button
+              className="w-full h-14 text-lg font-black rounded-2xl"
+              onClick={() => {
+                // Re-open the existing invoice in the payment sheet
+                setInvoice(activeOrderForProduct as unknown as CreateCryptoInvoiceResponse);
+                setSheetOpen(true);
+              }}
+            >
+              {t("pay.resume")}
+            </Button>
+          </div>
+        )}
+
+        {/* Network selector + buy buttons — hidden when this drop is claimable for free or there's an active order */}
+        {!product.freeClaimable && !soldOut && !activeOrderForProduct && (
           <div className="space-y-1.5">
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
               {t("pay.selectNetwork")}
@@ -462,7 +488,7 @@ export default function ProductDetail() {
           </div>
         )}
 
-        {!product.freeClaimable && (
+        {!product.freeClaimable && !activeOrderForProduct && (
           <Button
             className="w-full h-14 text-lg font-black rounded-2xl"
             disabled={soldOut || checkoutPending || balancePending}
@@ -480,7 +506,7 @@ export default function ProductDetail() {
           </Button>
         )}
 
-        {!product.freeClaimable && !soldOut && wallet && (
+        {!product.freeClaimable && !soldOut && !activeOrderForProduct && wallet && (
           <Button
             variant="outline"
             className="w-full h-12 font-bold rounded-2xl gap-2"
@@ -635,6 +661,10 @@ export default function ProductDetail() {
           open={sheetOpen}
           onClose={() => setSheetOpen(false)}
           onPaid={handlePaid}
+          onCancelled={() => {
+            // Refresh active orders so the "Continue payment" banner disappears
+            queryClient.invalidateQueries({ queryKey: getGetActiveOrdersQueryKey() });
+          }}
         />
 
         <div className="space-y-3 pt-2">

@@ -329,6 +329,36 @@ export const SetAuthModeSettingResponse = zod.object({
 
 
 /**
+ * @summary Get the current buyer's active (pending, non-expired) crypto payments
+ */
+export const GetActiveOrdersResponseItem = zod.object({
+  "code": zod.string().describe('Payment code (used as poll key and TON memo)'),
+  "productId": zod.number().nullish(),
+  "productTitle": zod.string().nullish(),
+  "address": zod.string().describe('Wallet address to send USDT to'),
+  "amount": zod.number().describe('Exact USDT amount to send'),
+  "network": zod.enum(['ton', 'tron']),
+  "expiresAt": zod.coerce.date(),
+  "fiatAmount": zod.number(),
+  "fiatCurrency": zod.string(),
+  "referralDiscountPercent": zod.number().optional()
+}).describe('A pending crypto payment that has not yet expired, belonging to the current buyer')
+export const GetActiveOrdersResponse = zod.array(GetActiveOrdersResponseItem)
+
+
+/**
+ * @summary Cancel a specific pending crypto payment so the buyer can restart with another method
+ */
+export const CancelActiveOrderParams = zod.object({
+  "code": zod.coerce.string()
+})
+
+export const CancelActiveOrderResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+/**
  * @summary List all purchase orders (admin only)
  */
 export const ListOrdersResponseItem = zod.object({

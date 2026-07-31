@@ -4,8 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Copy, Check, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
 import {
   useGetCryptoPaymentStatus,
+  useCancelActiveOrder,
+  getGetActiveOrdersQueryKey,
   type CreateCryptoInvoiceResponse,
 } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "../lib/i18n";
 
 interface Props {
@@ -14,6 +17,8 @@ interface Props {
   onClose: () => void;
   /** Called once when the payment is confirmed on-chain. */
   onPaid: () => void;
+  /** Called after the buyer cancels the pending payment so they can choose another method. */
+  onCancelled?: () => void;
 }
 
 function useCountdown(expiresAt: string | undefined, active: boolean): number {
@@ -29,9 +34,12 @@ function useCountdown(expiresAt: string | undefined, active: boolean): number {
   return left;
 }
 
-export default function CryptoPaymentSheet({ invoice, open, onClose, onPaid }: Props) {
+export default function CryptoPaymentSheet({ invoice, open, onClose, onPaid, onCancelled }: Props) {
   const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const cancelOrder = useCancelActiveOrder();
   const [copied, setCopied] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const paidFired = useRef(false);
 
   const secondsLeft = useCountdown(invoice?.expiresAt, open);
@@ -66,6 +74,24 @@ export default function CryptoPaymentSheet({ invoice, open, onClose, onPaid }: P
       setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
     } catch {
       /* clipboard unavailable */
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!invoice?.code || cancelling) return;
+    setCancelling(true);
+    try {
+      await cancelOrder.mutateAsync({ code: invoice.code });
+      queryClient.invalidateQueries({ queryKey: getGetActiveOrdersQueryKey() });
+      onClose();
+      onCancelled?.();
+    } catch {
+      // If the cancel fails (e.g. already expired), just close and refresh
+      queryClient.invalidateQueries({ queryKey: getGetActiveOrdersQueryKey() });
+      onClose();
+      onCancelled?.();
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -174,6 +200,19 @@ export default function CryptoPaymentSheet({ invoice, open, onClose, onPaid }: P
               </span>
             </div>
             <p className="text-[11px] text-center text-muted-foreground">{t("pay.autoConfirm")}</p>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full text-muted-foreground hover:text-destructive text-xs"
+              onClick={handleCancel}
+              disabled={cancelling}
+            >
+              {cancelling ? (
+                <><Loader2 className="w-3 h-3 animate-spin mr-1" />{t("pay.cancelling")}</>
+              ) : (
+                t("pay.cancelAndChoose")
+              )}
+            </Button>
           </div>
         )}
       </DialogContent>
