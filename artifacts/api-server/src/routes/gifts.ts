@@ -34,16 +34,6 @@ router.post("/admin/gifts", requireMainAdmin, async (req, res): Promise<void> =>
     return;
   }
 
-  // Find an available unit
-  const [unit] = await db
-    .select()
-    .from(productUnitsTable)
-    .where(and(
-      eq(productUnitsTable.productId, productId),
-      eq(productUnitsTable.status, "available"),
-    ))
-    .limit(1);
-
   // Get product
   const [product] = await db.select().from(productsTable).where(eq(productsTable.id, productId));
   if (!product) {
@@ -51,20 +41,48 @@ router.post("/admin/gifts", requireMainAdmin, async (req, res): Promise<void> =>
     return;
   }
 
-  // Create gift record
+  // Create gift record first (no unit yet — we claim it atomically below).
   const [gift] = await db.insert(giftsTable).values({
     productId,
-    unitId: unit?.id ?? null,
+    unitId: null,
     recipientTelegramId,
     giftedByAdminId: session?.id ?? 0,
     message: message ?? null,
   }).returning();
 
-  // Mark unit as sold if we have one
-  if (unit) {
-    await db.update(productUnitsTable)
+  // Atomically claim an available unit using UPDATE…WHERE status='available' RETURNING id.
+  // This prevents two concurrent gift requests from assigning the same unit:
+  // whichever UPDATE runs second finds status != 'available' and returns 0 rows,
+  // causing us to retry with the next available unit.
+  let claimedUnit: { id: number; address: string } | null = null;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const [candidate] = await db
+      .select({ id: productUnitsTable.id, address: productUnitsTable.address })
+      .from(productUnitsTable)
+      .where(and(
+        eq(productUnitsTable.productId, productId),
+        eq(productUnitsTable.status, "available"),
+      ))
+      .limit(1);
+
+    if (!candidate) break; // No available units
+
+    const [claimed] = await db
+      .update(productUnitsTable)
       .set({ status: "sold", reservedByTelegramId: recipientTelegramId, updatedAt: new Date() })
-      .where(eq(productUnitsTable.id, unit.id));
+      .where(and(
+        eq(productUnitsTable.id, candidate.id),
+        eq(productUnitsTable.status, "available"),
+      ))
+      .returning({ id: productUnitsTable.id, address: productUnitsTable.address });
+
+    if (claimed) {
+      claimedUnit = claimed;
+      // Link the claimed unit back to the gift record.
+      await db.update(giftsTable).set({ unitId: claimedUnit.id }).where(eq(giftsTable.id, gift.id));
+      break;
+    }
+    // else: concurrent request took this unit — retry
   }
 
   // Notify recipient via Telegram (best-effort — never blocks the response)
@@ -72,7 +90,7 @@ router.post("/admin/gifts", requireMainAdmin, async (req, res): Promise<void> =>
     `🎁 <b>Вам надіслали подарунок!</b>\n\n` +
     `<b>Товар:</b> ${product.title}` +
     (message ? `\n<b>Повідомлення:</b> ${message}` : "") +
-    (unit ? `\n\nВідкрийте додаток, щоб підтвердити отримання та побачити адресу 📍` : "");
+    (claimedUnit ? `\n\nВідкрийте додаток, щоб підтвердити отримання та побачити адресу 📍` : "");
   sendMessage(recipientTelegramId, giftMsg).catch((err: unknown) =>
     logger.warn({ err, giftId: gift.id, recipientTelegramId }, "Failed to send gift Telegram notification"),
   );
@@ -84,7 +102,7 @@ router.post("/admin/gifts", requireMainAdmin, async (req, res): Promise<void> =>
     giftId: gift.id,
     recipient: { telegramId: recipient.telegramId, username: recipient.username },
     product: { id: product.id, title: product.title },
-    unit: unit ? { id: unit.id, address: unit.address } : null,
+    unit: claimedUnit ? { id: claimedUnit.id, address: claimedUnit.address } : null,
   });
 });
 

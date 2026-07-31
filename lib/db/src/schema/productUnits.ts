@@ -12,6 +12,19 @@ import { usersTable } from "./users";
  * NOW: Each unit = one unique physical address. A buyer gets assigned a specific
  * unit atomically. Once a unit is "sold" or "reserved" no other buyer can claim
  * it. The product's quantityRemaining is derived from available units.
+ *
+ * RACE CONDITION PROTECTION: Unit assignment uses an atomic UPDATE with a
+ * conditional WHERE clause to prevent two concurrent buyers from claiming the
+ * same unit:
+ *
+ *   UPDATE product_units
+ *   SET status = 'sold', reserved_by_telegram_id = $buyer, order_id = $order
+ *   WHERE id = $candidate AND status = 'available'
+ *   RETURNING id
+ *
+ * If RETURNING returns 0 rows, a concurrent request already claimed the
+ * candidate unit; the caller retries with the next available unit. This
+ * pattern is implemented in `claimAvailableUnit()` in routes/products.ts.
  */
 export const productUnitsTable = pgTable("product_units", {
   id: serial("id").primaryKey(),

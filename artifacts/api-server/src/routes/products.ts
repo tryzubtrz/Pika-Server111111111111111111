@@ -15,6 +15,7 @@ import {
   settingsTable,
   productViewsTable,
   paymentProvidersTable,
+  productUnitsTable,
 } from "@workspace/db";
 import {
   CreateProductBody,
@@ -56,6 +57,91 @@ const router: IRouter = Router();
 /** Thrown inside a balance-purchase tx when stock ran out AFTER the debit, to
  * force a full rollback (so the debit is undone rather than committed). */
 class SoldOutError extends Error {}
+
+/**
+ * Thrown inside a purchase transaction when a unit-backed product has no
+ * unclaimed available unit. Forces a full rollback so the buyer receives a 409
+ * rather than a committed order with no unit attached.
+ */
+class NoUnitAvailableError extends Error {
+  constructor() { super("no_unit_available"); }
+}
+
+/** Drizzle transaction context type (same public API as `db` itself). */
+type DrizzleTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Atomically claim one available unit for a product inside a running transaction.
+ *
+ * Uses a single SQL statement with SELECT FOR UPDATE SKIP LOCKED in the
+ * WHERE subquery:
+ *
+ *   UPDATE product_units
+ *   SET status='sold', ...
+ *   WHERE id = (
+ *     SELECT id FROM product_units
+ *     WHERE product_id = $1 AND status = 'available'
+ *     LIMIT 1
+ *     FOR UPDATE SKIP LOCKED   ← locks the row; SKIP LOCKED avoids waiting
+ *   )
+ *   RETURNING id
+ *
+ * FOR UPDATE SKIP LOCKED picks the first unlocked available unit and acquires
+ * a row-level lock on it. A concurrent transaction that holds a lock on the
+ * same row skips it, so two buyers can never claim the same unit — with no
+ * retry loop and no risk of starvation.
+ *
+ * Returns the claimed unit id, or null if the product has no units configured
+ * (products predating the units system carry stock only via quantityRemaining).
+ *
+ * Throws NoUnitAvailableError if units exist but none could be claimed —
+ * the caller's transaction rolls back, undoing the stock decrement, so the
+ * buyer gets a 409 rather than an order with no unit attached.
+ */
+async function claimAvailableUnit(
+  tx: DrizzleTx,
+  productId: number,
+  buyerTelegramId: number | null,
+  orderId: number,
+): Promise<number | null> {
+  // Check whether this product uses the units system at all.
+  // Products predating units carry stock purely via quantityRemaining.
+  const [countRow] = await tx
+    .select({ count: sql<number>`count(*)`.mapWith(Number) })
+    .from(productUnitsTable)
+    .where(eq(productUnitsTable.productId, productId));
+
+  const totalUnits = countRow?.count ?? 0;
+  if (totalUnits === 0) return null; // No units configured — skip assignment
+
+  // Single atomic claim. The subquery locks the chosen row with FOR UPDATE SKIP
+  // LOCKED so a concurrent transaction that already locked this row is bypassed
+  // rather than blocking. The outer UPDATE then marks it sold in the same statement.
+  const [claimed] = await tx
+    .update(productUnitsTable)
+    .set({
+      status: "sold",
+      reservedByTelegramId: buyerTelegramId,
+      orderId,
+      updatedAt: new Date(),
+    })
+    .where(
+      sql`${productUnitsTable.id} = (
+        SELECT id FROM product_units
+        WHERE product_id = ${productId} AND status = 'available'
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+      )`,
+    )
+    .returning({ id: productUnitsTable.id });
+
+  if (claimed) return claimed.id;
+
+  // Units exist but none could be claimed — units are out of sync with
+  // quantityRemaining. Throw to roll back the transaction (stock decrement +
+  // order insert) so the buyer gets a 409 instead of an unassigned order.
+  throw new NoUnitAvailableError();
+}
 
 /**
  * Compute the final unit price (in currency units) after applying the product's
@@ -182,6 +268,13 @@ export async function finalizePaidOrder(input: FinalizePaidOrderInput): Promise<
         })
         .returning({ id: ordersTable.id });
 
+      // Atomically assign one available unit to this buyer.
+      // claimAvailableUnit uses UPDATE…WHERE status='available' RETURNING so
+      // two concurrent finalizations can never both claim the same unit.
+      if (order?.id != null) {
+        await claimAvailableUnit(tx, input.productId, input.buyer?.id ?? null, order.id);
+      }
+
       // Referral cash: credit whoever referred this buyer `rewardPercent`% of this
       // purchase straight to their wallet balance. Product purchases only — top-ups
       // never reach finalizePaidOrder. Idempotent: a duplicate finalize returns
@@ -201,6 +294,8 @@ export async function finalizePaidOrder(input: FinalizePaidOrderInput): Promise<
     // A concurrent retry that passed the idempotency check first will collide on
     // the unique charge-id constraint — treat that as an already-processed payment.
     if (isUniqueViolation(err)) return "duplicate";
+    // Units out of sync with quantityRemaining — tx was rolled back; treat as soldout.
+    if (err instanceof NoUnitAvailableError) return "soldout";
     throw err;
   }
 }
@@ -970,6 +1065,11 @@ router.post("/products/:id/pay-with-balance", requireUserOrAdmin, async (req, re
         })
         .returning({ id: ordersTable.id });
 
+      // Atomically assign one available unit to this buyer.
+      if (order?.id != null) {
+        await claimAvailableUnit(tx, product.id, tgUser?.id ?? null, order.id);
+      }
+
       // Referral cash only works for Telegram buyers (referral chain requires telegramId).
       if (tgUser && order?.id != null) {
         await grantReferralCash(tx, {
@@ -997,7 +1097,7 @@ router.post("/products/:id/pay-with-balance", requireUserOrAdmin, async (req, re
     const newBalance = await getBalance(userId, userType);
     res.json({ ok: true, balanceUsd: Number(newBalance) });
   } catch (err) {
-    if (err instanceof SoldOutError) {
+    if (err instanceof SoldOutError || err instanceof NoUnitAvailableError) {
       res.status(409).json({ error: "Sold out" });
       return;
     }
@@ -1121,7 +1221,7 @@ router.post("/products/:id/claim-free", requireTelegramUser, async (req, res): P
       await tx.insert(freeClaimsTable).values({ telegramId: tgUser.id, productId: product.id });
 
       // Insert order at $0 so hasPurchasedProduct → location is unlocked.
-      await tx.insert(ordersTable).values({
+      const [freeOrder] = await tx.insert(ordersTable).values({
         productId: updated.id,
         productTitle: updated.title,
         buyerTelegramId: tgUser.id,
@@ -1131,13 +1231,20 @@ router.post("/products/:id/claim-free", requireTelegramUser, async (req, res): P
         currency: product.currency,
         amountUsd: "0.00",
         paymentMethod: "free",
-      });
+      }).returning({ id: ordersTable.id });
+
+      // Atomically assign one available unit to this buyer.
+      if (freeOrder?.id != null) {
+        await claimAvailableUnit(tx, product.id, tgUser.id, freeOrder.id);
+      }
 
       return "ok";
     });
   } catch (err) {
     if (isUniqueViolation(err)) {
       result = "already_claimed";
+    } else if (err instanceof NoUnitAvailableError) {
+      result = "soldout";
     } else {
       logger.error({ err, productId: product.id }, "Failed to claim free drop");
       res.status(500).json({ error: "Could not complete claim" });
