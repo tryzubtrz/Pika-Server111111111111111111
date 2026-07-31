@@ -129,8 +129,8 @@ export async function handlePasswordRequest(
  * registered per-language (Telegram picks the set matching the user's client
  * language) plus an English default, so the menu matches the bot's replies.
  */
-export async function registerBotCommands(): Promise<void> {
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+export async function registerBotCommands(overrideToken?: string): Promise<void> {
+  const botToken = overrideToken ?? process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) {
     logger.warn("TELEGRAM_BOT_TOKEN not set; skipping bot command registration");
     return;

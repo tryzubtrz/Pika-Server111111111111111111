@@ -8,7 +8,9 @@ import { Router } from "express";
 import { db, settingsTable } from "@workspace/db";
 import { eq, inArray } from "drizzle-orm";
 import { requireMainAdmin } from "../middlewares/adminAuth";
-import { invalidateBotConfigCache } from "../lib/telegramApi";
+import { invalidateBotConfigCache, getBotToken } from "../lib/telegramApi";
+import { registerWebhookWithToken } from "../lib/telegramPayments";
+import { registerBotCommands } from "../lib/adminPassword";
 import { getMaxOpenInvoices, setMaxOpenInvoices } from "../lib/features";
 import { isEmailConfigured } from "../lib/sendEmail";
 import { logger } from "../lib/logger";
@@ -71,7 +73,24 @@ router.put("/admin/platform-settings/bot", requireMainAdmin, async (req, res): P
   }
 
   invalidateBotConfigCache();
-  res.json({ ok: true });
+
+  // After saving a new token, immediately re-register the webhook and bot commands
+  // so the bot starts receiving messages without a server restart.
+  let webhookError: string | undefined;
+  if (token !== undefined) {
+    const freshToken = await getBotToken();
+    if (freshToken) {
+      const webhookResult = await registerWebhookWithToken(freshToken);
+      if (!webhookResult.ok) {
+        webhookError = webhookResult.error;
+        logger.warn({ webhookError }, "Webhook re-registration failed after token update");
+      }
+      // Register commands in background — failure here is non-critical
+      void registerBotCommands(freshToken);
+    }
+  }
+
+  res.json({ ok: true, ...(webhookError !== undefined ? { webhookError } : {}) });
 });
 
 // PUT /admin/platform-settings/owner — update owner Telegram ID

@@ -126,6 +126,49 @@ export async function setTelegramWebhook(): Promise<void> {
   }
 }
 
+/**
+ * Re-register the Telegram webhook using an explicit token (e.g. right after the
+ * admin saves a new bot token in platform settings). Unlike `setTelegramWebhook`
+ * this runs in any environment and returns a result object so callers can surface
+ * errors to the UI.
+ */
+export async function registerWebhookWithToken(
+  token: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const domain = process.env.REPLIT_DOMAINS?.split(",")[0]?.trim();
+  if (!domain) {
+    return { ok: false, error: "REPLIT_DOMAINS not set; cannot determine webhook URL" };
+  }
+  const url = `https://${domain}/api/telegram/webhook`;
+  try {
+    const resp = await fetch(`${BOT_API}${token}/setWebhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url,
+        secret_token: getWebhookSecret(),
+        allowed_updates: ["message", "pre_checkout_query"],
+        drop_pending_updates: false,
+      }),
+    });
+    const json = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      description?: string;
+    };
+    if (!resp.ok || !json.ok) {
+      const errMsg = `Telegram setWebhook failed: ${json.description ?? resp.status}`;
+      logger.error({ url }, errMsg);
+      return { ok: false, error: errMsg };
+    }
+    logger.info({ url }, "Telegram webhook re-registered after token update");
+    return { ok: true };
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    logger.error({ err }, "Failed to re-register Telegram webhook after token update");
+    return { ok: false, error: errMsg };
+  }
+}
+
 export interface InvoicePayload {
   productId: number;
   discountCode?: string;
