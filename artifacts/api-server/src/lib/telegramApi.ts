@@ -85,9 +85,12 @@ export async function sendMessage(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!resp.ok) {
-      const respBody = await resp.text();
-      logger.error({ status: resp.status, body: respBody }, "Failed to send Telegram message");
+    const json = await resp.json() as { ok: boolean; description?: string };
+    if (!resp.ok || !json.ok) {
+      logger.error(
+        { httpStatus: resp.status, telegramOk: json.ok, description: json.description },
+        "Failed to send Telegram message",
+      );
       return false;
     }
     return true;
@@ -119,9 +122,12 @@ export async function sendPhoto(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!resp.ok) {
-      const respBody = await resp.text();
-      logger.error({ status: resp.status, body: respBody }, "Failed to send Telegram photo");
+    const json = await resp.json() as { ok: boolean; description?: string };
+    if (!resp.ok || !json.ok) {
+      logger.error(
+        { httpStatus: resp.status, telegramOk: json.ok, description: json.description },
+        "Failed to send Telegram photo",
+      );
       return false;
     }
     return true;

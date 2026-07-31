@@ -7,6 +7,7 @@ import { Router } from "express";
 import { db, giftsTable, productUnitsTable, usersTable, productsTable } from "@workspace/db";
 import { eq, desc, and } from "drizzle-orm";
 import { requireMainAdmin } from "../middlewares/adminAuth";
+import { requireTelegramUser, getTelegramUserFromRequest } from "../middlewares/telegramAuth";
 import { logger } from "../lib/logger";
 import { sendMessage } from "../lib/telegramApi";
 
@@ -66,20 +67,16 @@ router.post("/admin/gifts", requireMainAdmin, async (req, res): Promise<void> =>
       .where(eq(productUnitsTable.id, unit.id));
   }
 
-  // Notify recipient via Telegram bot (best-effort — never blocks the response)
-  void (async () => {
-    try {
-      const giftMsg =
-        `🎁 <b>Вам надіслали подарунок!</b>\n\n` +
-        `<b>Товар:</b> ${product.title}\n` +
-        (message ? `<b>Повідомлення від адміна:</b> ${message}\n\n` : "\n") +
-        `Відкрийте розділ <b>«Мої подарунки»</b> у профілі щоб отримати адресу закладки 📦`;
-      await sendMessage(recipientTelegramId, giftMsg);
-      logger.info({ giftId: gift.id, recipientTelegramId }, "Gift notification sent");
-    } catch (err) {
-      logger.warn({ err, giftId: gift.id, recipientTelegramId }, "Failed to send gift notification");
-    }
-  })();
+  // Notify recipient via Telegram (best-effort — never blocks the response)
+  const giftMsg =
+    `🎁 <b>Вам надіслали подарунок!</b>\n\n` +
+    `<b>Товар:</b> ${product.title}` +
+    (message ? `\n<b>Повідомлення:</b> ${message}` : "") +
+    (unit ? `\n\nВідкрийте додаток, щоб підтвердити отримання та побачити адресу 📍` : "");
+  sendMessage(recipientTelegramId, giftMsg).catch((err: unknown) =>
+    logger.warn({ err, giftId: gift.id, recipientTelegramId }, "Failed to send gift Telegram notification"),
+  );
+
   logger.info({ giftId: gift.id, recipientTelegramId, productId }, "Gift sent");
 
   res.json({
@@ -101,8 +98,8 @@ router.get("/admin/gifts", requireMainAdmin, async (_req, res): Promise<void> =>
 });
 
 // GET /me/gifts — buyer sees their received gifts
-router.get("/me/gifts", async (req, res): Promise<void> => {
-  const telegramUser = (req as unknown as { telegramUser?: { id: number } }).telegramUser;
+router.get("/me/gifts", requireTelegramUser, async (req, res): Promise<void> => {
+  const telegramUser = getTelegramUserFromRequest(req);
   if (!telegramUser) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const gifts = await db
@@ -123,8 +120,8 @@ router.get("/me/gifts", async (req, res): Promise<void> => {
 });
 
 // POST /me/gifts/:id/acknowledge — buyer acknowledges the gift
-router.post("/me/gifts/:id/acknowledge", async (req, res): Promise<void> => {
-  const telegramUser = (req as unknown as { telegramUser?: { id: number } }).telegramUser;
+router.post("/me/gifts/:id/acknowledge", requireTelegramUser, async (req, res): Promise<void> => {
+  const telegramUser = getTelegramUserFromRequest(req);
   if (!telegramUser) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const giftId = Number(req.params.id);

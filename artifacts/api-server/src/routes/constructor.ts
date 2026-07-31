@@ -51,9 +51,13 @@ function getAllModules() {
 router.get("/admin/constructor/modules", requireMainAdmin, async (_req, res): Promise<void> => {
   const features = await listFeatures();
   const featureMap = new Map(features.map((f) => [f.key, f.enabled]));
-  const all = getAllModules();
+  const all = getAllModules().filter((m) => m.scope === "admin" || m.scope === "global");
   const result = all.map((m) => ({
-    ...m,
+    key: m.key,
+    label: m.label,
+    description: m.description,
+    group: m.group,
+    scope: m.scope,
     enabled: featureMap.get(m.key) ?? m.defaultEnabled,
   }));
   res.json(result);
@@ -62,7 +66,7 @@ router.get("/admin/constructor/modules", requireMainAdmin, async (_req, res): Pr
 // PATCH /admin/constructor/modules/:key
 router.patch("/admin/constructor/modules/:key", requireMainAdmin, async (req, res): Promise<void> => {
   const key = req.params.key as string;
-  const all = getAllModules();
+  const all = getAllModules().filter((m) => m.scope === "admin" || m.scope === "global");
   const def = all.find((m) => m.key === key);
   if (!def) {
     res.status(404).json({ error: "Unknown module key" });
@@ -129,7 +133,7 @@ router.get("/admin/constructor/users/:id/permissions", requireMainAdmin, async (
     description: m.description,
     group: m.group,
     globalEnabled: featureMap.get(m.key) ?? m.defaultEnabled,
-    override: overrides[m.key] ?? null, // null = inherit global
+    override: overrides[m.key] ?? null,
   }));
 
   res.json({
@@ -207,12 +211,15 @@ router.get("/admin/constructor/admins/:id/permissions", requireMainAdmin, async 
   const perms = await db.select().from(adminPermissionsTable).where(eq(adminPermissionsTable.adminId, adminId));
   const overrides = Object.fromEntries(perms.map((p) => [p.moduleKey, p.enabled]));
 
+  const features = await listFeatures();
+  const featureMap = new Map(features.map((f) => [f.key, f.enabled]));
   const all = getAllModules().filter((m) => m.scope === "admin" || m.scope === "global");
   const modules = all.map((m) => ({
     key: m.key,
     label: m.label,
     description: m.description,
     group: m.group,
+    globalEnabled: featureMap.get(m.key) ?? m.defaultEnabled,
     override: overrides[m.key] ?? null,
   }));
 
@@ -245,5 +252,6 @@ router.put("/admin/constructor/admins/:id/permissions", requireMainAdmin, async 
   }
   res.json({ ok: true });
 });
+
 
 export default router;

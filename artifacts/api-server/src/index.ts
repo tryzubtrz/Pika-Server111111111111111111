@@ -8,6 +8,7 @@ import { seedTronReceivingAddressFromEnv } from "./lib/tronPayments";
 import { startTronPaymentPoller } from "./lib/tronPoller";
 import { startScheduledPublishPoller } from "./lib/scheduledPublish";
 import { startPickupPoller } from "./lib/pickupPoller";
+import { startPickupReminderPoller } from "./lib/pickupReminder";
 
 const rawPort = process.env["PORT"];
 
@@ -40,4 +41,5 @@ app.listen(port, (err) => {
   })();
   startScheduledPublishPoller();
   startPickupPoller();
+  startPickupReminderPoller();
 });

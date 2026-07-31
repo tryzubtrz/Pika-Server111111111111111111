@@ -25,6 +25,8 @@ export const ordersTable = pgTable("orders", {
   telegramPaymentChargeId: text("telegram_payment_charge_id").unique(),
   providerPaymentChargeId: text("provider_payment_charge_id"),
   cryptoPaymentUuid: text("crypto_payment_uuid").unique(),
+  /** When the 24h pickup reminder was sent to the buyer (prevents duplicate reminders). */
+  pickupReminderSentAt: timestamp("pickup_reminder_sent_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

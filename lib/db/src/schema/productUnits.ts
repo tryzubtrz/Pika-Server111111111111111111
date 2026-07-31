@@ -39,8 +39,8 @@ export const productUnitsTable = pgTable("product_units", {
   orderId: integer("order_id"),
   /** Admin who placed/created this unit */
   placedByAdminId: integer("placed_by_admin_id"),
-  /** When the 24h pickup reminder was sent (prevents duplicate reminders) */
-  reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+  /** When the 24h pickup reminder was last sent (to avoid duplicate reminders) */
+  pickupReminderSentAt: timestamp("pickup_reminder_sent_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

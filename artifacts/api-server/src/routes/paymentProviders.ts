@@ -216,8 +216,17 @@ async function ensureProvidersSeeded() {
 router.get("/admin/payment-providers", requireMainAdmin, async (_req, res): Promise<void> => {
   await ensureProvidersSeeded();
   const providers = await db
-    .select()
+    .select({
+      type: paymentProvidersTable.type,
+      label: paymentProvidersTable.label,
+      autonomous: paymentProvidersTable.autonomous,
+      forPhysical: paymentProvidersTable.forPhysical,
+      forDigital: paymentProvidersTable.forDigital,
+      timeoutMinutes: paymentProvidersTable.timeoutMinutes,
+      buyerInstructions: paymentProvidersTable.buyerInstructions,
+    })
     .from(paymentProvidersTable)
+    .where(eq(paymentProvidersTable.enabled, true))
     .orderBy(paymentProvidersTable.sortOrder);
   res.json(providers);
 });
@@ -255,7 +264,7 @@ router.put("/admin/payment-providers/:type", requireMainAdmin, async (req, res):
   const [updated] = await db
     .update(paymentProvidersTable)
     .set(update)
-    .where(eq(paymentProvidersTable.type, type))
+    .where(eq(paymentProvidersTable.type, String(type)))
     .returning();
 
   if (!updated) { res.status(404).json({ error: "Provider not found" }); return; }
