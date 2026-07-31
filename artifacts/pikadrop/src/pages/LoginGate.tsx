@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Lock, Loader2, RefreshCw, Mail, Eye, EyeOff, AlertCircle, CheckCircle, Send } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -181,32 +181,57 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
     return <SplashScreen><Loader2 className="h-10 w-10 text-primary animate-spin" /></SplashScreen>;
   }
 
-  // ── Telegram-only mode (original behaviour) ───────────────────────────────
+  // ── Telegram-only mode ───────────────────────────────────────────────────
   if (authMode === "telegram_only") {
-    const title = restartNeeded ? t("login.restartTitle") : t("login.title");
-    return (
-      <SplashScreen>
-        <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-primary/40 bg-primary/10">
-          {restartNeeded ? <RefreshCw className="h-10 w-10 text-primary" /> : <Lock className="h-10 w-10 text-primary" />}
-        </div>
-        <div className="space-y-2 text-center">
-          <h1 className="text-3xl font-display font-black tracking-tight bg-gradient-to-br from-primary via-primary to-fuchsia-400 bg-clip-text text-transparent">
-            {title}
-          </h1>
-          <p className="text-muted-foreground">
-            {restartNeeded ? t("login.restartMessage") : t("login.message")}
-          </p>
-        </div>
-        {restartNeeded ? (
-          <Button variant="outline" className="rounded-2xl gap-2" onClick={() => window.location.reload()}>
-            <RefreshCw className="w-4 h-4" /> {t("login.restartButton")}
-          </Button>
-        ) : (
-          <div className="w-full rounded-2xl border border-border/50 bg-card/40 backdrop-blur-xl px-4 py-3">
-            <p className="text-[11px] font-mono uppercase tracking-widest text-muted-foreground">{t("login.hint")}</p>
+    // In Mini App context: show the usual "open in Telegram" splash (auth is
+    // handled by the initData flow automatically — LoginGate only renders when
+    // that flow hasn't resolved yet, e.g. restart needed).
+    if (isTelegramWebApp || restartNeeded) {
+      const title = restartNeeded ? t("login.restartTitle") : t("login.title");
+      return (
+        <SplashScreen>
+          <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-primary/40 bg-primary/10">
+            {restartNeeded ? <RefreshCw className="h-10 w-10 text-primary" /> : <Lock className="h-10 w-10 text-primary" />}
           </div>
-        )}
-      </SplashScreen>
+          <div className="space-y-2 text-center">
+            <h1 className="text-3xl font-display font-black tracking-tight bg-gradient-to-br from-primary via-primary to-fuchsia-400 bg-clip-text text-transparent">
+              {title}
+            </h1>
+            <p className="text-muted-foreground">
+              {restartNeeded ? t("login.restartMessage") : t("login.message")}
+            </p>
+          </div>
+          {restartNeeded ? (
+            <Button variant="outline" className="rounded-2xl gap-2" onClick={() => window.location.reload()}>
+              <RefreshCw className="w-4 h-4" /> {t("login.restartButton")}
+            </Button>
+          ) : (
+            <div className="w-full rounded-2xl border border-border/50 bg-card/40 backdrop-blur-xl px-4 py-3">
+              <p className="text-[11px] font-mono uppercase tracking-widest text-muted-foreground">{t("login.hint")}</p>
+            </div>
+          )}
+        </SplashScreen>
+      );
+    }
+
+    // In a regular browser: offer the Telegram Login Widget so users can sign
+    // in without needing to open the Mini App.
+    return (
+      <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-center p-6 overflow-hidden bg-background text-foreground">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute top-1/3 left-1/2 -translate-x-1/2 h-[400px] w-[400px] rounded-full bg-primary/20 blur-[120px]" />
+        </div>
+        <div className="relative z-10 w-full max-w-sm space-y-6 animate-in fade-in zoom-in duration-500">
+          <div className="flex flex-col items-center gap-3">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-primary/40 bg-primary/10">
+              <Lock className="h-8 w-8 text-primary" />
+            </div>
+            <h1 className="text-2xl font-black tracking-tight">PikaDrop</h1>
+            <p className="text-sm text-muted-foreground text-center">{t("login.message")}</p>
+          </div>
+          <TelegramWidgetLogin onSuccess={invalidateSession} />
+        </div>
+      </div>
     );
   }
 
@@ -244,7 +269,7 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
 
         {/* Telegram tab content in "both" mode */}
         {hasBothModes && activeTab === "telegram" ? (
-          <TelegramBotOTPFlow qc={qc} restartNeeded={restartNeeded} t={t} />
+          <TelegramWidgetLogin onSuccess={invalidateSession} />
         ) : null}
 
         {/* Forgot password flow */}
@@ -533,6 +558,116 @@ function TelegramBotOTPFlow({
   return (
     <div className="flex items-center justify-center py-8">
       <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Telegram Login Widget (web OAuth via official widget.telegram.org script)
+// ---------------------------------------------------------------------------
+
+// Extend window to hold the global callback Telegram's widget script expects.
+declare global {
+  interface Window {
+    onTelegramWidgetAuth?: (user: Record<string, string>) => void;
+  }
+}
+
+/**
+ * Renders the official Telegram Login Widget button.
+ * On successful auth, POSTs the widget payload to /auth/telegram-web for
+ * HMAC verification and session creation.
+ */
+function TelegramWidgetLogin({ onSuccess }: { onSuccess: () => void }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [botUsername, setBotUsername] = useState<string | null | undefined>(undefined); // undefined = loading
+  const [error, setError] = useState("");
+
+  // Fetch the bot username from the public platform-info endpoint.
+  useEffect(() => {
+    fetch(`${apiBase()}/platform-info`, { credentials: "include" })
+      .then((r) => r.json())
+      .then((d) => {
+        const u = (d as Record<string, string | null>).telegram_bot_username;
+        setBotUsername(u ?? null);
+      })
+      .catch(() => {
+        setBotUsername(null);
+      });
+  }, []);
+
+  // Once we have a username, inject the widget script into the container div.
+  useEffect(() => {
+    if (!botUsername || !containerRef.current) return;
+
+    // Register the global callback that Telegram's script will invoke.
+    window.onTelegramWidgetAuth = async (user: Record<string, string>) => {
+      setError("");
+      try {
+        const res = await fetch(`${apiBase()}/auth/telegram-web`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(user),
+          credentials: "include",
+        });
+        if (res.ok) {
+          onSuccess();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          const msg = (data as { error?: string }).error ?? "Помилка авторизації";
+          setError(msg);
+        }
+      } catch {
+        setError("Помилка мережі. Спробуйте ще раз.");
+      }
+    };
+
+    // Build and inject the widget <script> tag.
+    const script = document.createElement("script");
+    script.src = "https://telegram.org/js/telegram-widget.js?22";
+    script.setAttribute("data-telegram-login", botUsername);
+    script.setAttribute("data-size", "large");
+    script.setAttribute("data-onauth", "onTelegramWidgetAuth(user)");
+    script.setAttribute("data-request-access", "write");
+    script.async = true;
+    containerRef.current.appendChild(script);
+
+    return () => {
+      // Clean up: remove the script and the global callback on unmount.
+      if (containerRef.current) containerRef.current.innerHTML = "";
+      delete window.onTelegramWidgetAuth;
+    };
+  }, [botUsername, onSuccess]);
+
+  if (botUsername === undefined) {
+    // Still loading platform-info.
+    return (
+      <div className="flex items-center justify-center py-6">
+        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!botUsername) {
+    return (
+      <div className="rounded-xl border border-border/50 bg-card/40 px-4 py-4 space-y-2 text-center">
+        <p className="text-sm text-muted-foreground">
+          Telegram-вхід ще не налаштований.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Власник магазину має вказати username бота в Constructor → Платформа.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {error && <ErrorBox msg={error} />}
+      <div
+        ref={containerRef}
+        className="flex justify-center items-center min-h-[48px]"
+      />
     </div>
   );
 }
