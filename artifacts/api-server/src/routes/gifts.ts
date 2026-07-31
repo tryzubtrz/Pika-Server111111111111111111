@@ -124,6 +124,8 @@ router.get("/me/gifts", requireTelegramUser, async (req, res): Promise<void> => 
     .select({
       id: giftsTable.id,
       productId: giftsTable.productId,
+      productTitle: productsTable.title,
+      productImageUrl: productsTable.images,
       unitId: giftsTable.unitId,
       message: giftsTable.message,
       acknowledged: giftsTable.acknowledged,
@@ -131,10 +133,17 @@ router.get("/me/gifts", requireTelegramUser, async (req, res): Promise<void> => 
       createdAt: giftsTable.createdAt,
     })
     .from(giftsTable)
+    .leftJoin(productsTable, eq(giftsTable.productId, productsTable.id))
     .where(eq(giftsTable.recipientTelegramId, telegramUser.id))
     .orderBy(desc(giftsTable.createdAt));
 
-  res.json(gifts);
+  res.json(
+    gifts.map((g) => ({
+      ...g,
+      productTitle: g.productTitle ?? null,
+      productImageUrl: (g.productImageUrl as string[] | null)?.[0] ?? null,
+    })),
+  );
 });
 
 // POST /me/gifts/:id/acknowledge — buyer acknowledges the gift

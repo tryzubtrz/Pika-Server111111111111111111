@@ -1417,6 +1417,8 @@ export interface PublicPaymentProvider {
 export interface Gift {
   id: number;
   productId: number;
+  productTitle?: string | null;
+  productImageUrl?: string | null;
   unitId?: number | null;
   recipientTelegramId: number;
   giftedByAdminId: number;

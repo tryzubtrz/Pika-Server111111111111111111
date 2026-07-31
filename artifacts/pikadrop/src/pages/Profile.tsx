@@ -571,9 +571,17 @@ function MyGiftsSection() {
                 className="rounded-xl bg-background border border-border/50 p-3 space-y-2"
               >
                 <div className="flex items-center gap-2">
-                  <Gift className="w-4 h-4 text-primary shrink-0" />
+                  {gift.productImageUrl ? (
+                    <img
+                      src={gift.productImageUrl}
+                      alt={gift.productTitle ?? ""}
+                      className="w-10 h-10 rounded-lg object-cover shrink-0"
+                    />
+                  ) : (
+                    <Gift className="w-4 h-4 text-primary shrink-0" />
+                  )}
                   <p className="font-semibold text-sm flex-1">
-                    Товар #{gift.productId}
+                    {gift.productTitle ?? `Товар #${gift.productId}`}
                   </p>
                   {gift.acknowledged ? (
                     <span className="text-[9px] font-black px-2 py-1 rounded bg-emerald-500/20 text-emerald-400">

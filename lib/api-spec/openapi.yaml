@@ -5170,6 +5170,8 @@ components:
       properties:
         id: { type: integer }
         productId: { type: integer }
+        productTitle: { type: string, nullable: true }
+        productImageUrl: { type: string, nullable: true }
         unitId: { type: integer, nullable: true }
         recipientTelegramId: { type: integer }
         giftedByAdminId: { type: integer }

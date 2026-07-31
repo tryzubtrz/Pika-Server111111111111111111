@@ -2863,6 +2863,8 @@ export const ListEnabledPaymentProvidersResponse = zod.array(ListEnabledPaymentP
 export const ListGiftsResponseItem = zod.object({
   "id": zod.number(),
   "productId": zod.number(),
+  "productTitle": zod.string().nullish(),
+  "productImageUrl": zod.string().nullish(),
   "unitId": zod.number().nullish(),
   "recipientTelegramId": zod.number(),
   "giftedByAdminId": zod.number(),
@@ -2907,6 +2909,8 @@ export const SendGiftResponse = zod.object({
 export const ListMyGiftsResponseItem = zod.object({
   "id": zod.number(),
   "productId": zod.number(),
+  "productTitle": zod.string().nullish(),
+  "productImageUrl": zod.string().nullish(),
   "unitId": zod.number().nullish(),
   "recipientTelegramId": zod.number(),
   "giftedByAdminId": zod.number(),

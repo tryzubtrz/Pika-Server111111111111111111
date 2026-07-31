@@ -17,8 +17,11 @@ export function GiftBanner() {
 
   if (!user || dismissed) return null;
 
-  const unacknowledgedCount = gifts?.filter((g) => !g.acknowledged).length ?? 0;
+  const unacknowledged = gifts?.filter((g) => !g.acknowledged) ?? [];
+  const unacknowledgedCount = unacknowledged.length;
   if (unacknowledgedCount === 0) return null;
+
+  const singleGift = unacknowledgedCount === 1 ? unacknowledged[0] : null;
 
   return (
     <button
@@ -26,14 +29,24 @@ export function GiftBanner() {
       onClick={() => navigate("/profile")}
       className="w-full flex items-center gap-3 px-4 py-3 bg-primary/10 border-b border-primary/20 text-left transition-colors hover:bg-primary/15 active:bg-primary/20"
     >
-      <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
-        <Gift className="w-4 h-4 text-primary" />
-      </div>
+      {singleGift?.productImageUrl ? (
+        <img
+          src={singleGift.productImageUrl}
+          alt={singleGift.productTitle ?? ""}
+          className="w-8 h-8 rounded-full object-cover shrink-0"
+        />
+      ) : (
+        <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
+          <Gift className="w-4 h-4 text-primary" />
+        </div>
+      )}
       <div className="flex-1 min-w-0">
         <p className="text-sm font-bold text-primary leading-tight">
           🎁{" "}
-          {unacknowledgedCount === 1
-            ? "У вас є подарунок!"
+          {singleGift
+            ? singleGift.productTitle
+              ? `Вам подарували: ${singleGift.productTitle}`
+              : "У вас є подарунок!"
             : `У вас ${unacknowledgedCount} подарунки!`}
         </p>
         <p className="text-xs text-muted-foreground leading-tight">
