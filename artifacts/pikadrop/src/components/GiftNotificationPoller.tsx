@@ -32,7 +32,9 @@ export function GiftNotificationPoller() {
   useEffect(() => {
     if (!gifts || !user) return;
 
-    const currentCount = gifts.length;
+    // Count only unacknowledged gifts so the toast fires on new gifts, not ones
+    // the buyer already opened.
+    const currentCount = gifts.filter((g) => !g.acknowledged).length;
 
     // On first mount, just store the count without showing a toast
     if (lastSeenCountRef.current === null) {
@@ -40,12 +42,15 @@ export function GiftNotificationPoller() {
       return;
     }
 
-    // If count increased, show toast
+    // If unacknowledged count increased, show toast
     if (currentCount > lastSeenCountRef.current) {
       toast({
         title: "🎁 Вам подарунок!",
         description: "Перейдіть в Профіль щоб переглянути.",
       });
+      lastSeenCountRef.current = currentCount;
+    } else {
+      // Keep ref in sync so badge clears when buyer acknowledges
       lastSeenCountRef.current = currentCount;
     }
   }, [gifts, user, toast]);

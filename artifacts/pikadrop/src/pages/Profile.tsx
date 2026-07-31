@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { Link } from "wouter";
 import {
   User,
@@ -502,6 +502,14 @@ function MyGiftsSection() {
   const acknowledge = useAcknowledgeGift();
 
   const [expanded, setExpanded] = useState(false);
+
+  // Auto-expand when unacknowledged gifts are present so navigating from the
+  // banner drops the buyer straight into an open gift list.
+  useEffect(() => {
+    if ((gifts?.filter((g) => !g.acknowledged).length ?? 0) > 0) {
+      setExpanded(true);
+    }
+  }, [gifts]);
 
   const handleOpen = (giftId: number) => {
     acknowledge.mutate(

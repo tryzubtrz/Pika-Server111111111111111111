@@ -2,6 +2,7 @@ import React, { useMemo, useState, useCallback, useEffect, lazy, Suspense } from
 import { Link } from "wouter";
 import { Heart, Search, MapPin, Flame, X, Navigation, Map, List, Bell, BellRing, Clock } from "lucide-react";
 import { useListProducts, useListCountries, useListCities, useListDistricts, useUpdateMyNotifications } from "@workspace/api-client-react";
+import { GiftBanner } from "../components/GiftBanner";
 import { ListProductsSort } from "@workspace/api-client-react";
 import { useI18n } from "../lib/i18n";
 import { useWishlist } from "../lib/wishlist";
@@ -220,7 +221,9 @@ export default function Catalog() {
   const branding = useBranding();
 
   return (
-    <div className="flex-1 flex flex-col px-4 pt-6">
+    <div className="flex-1 flex flex-col">
+      <GiftBanner />
+      <div className="flex flex-col px-4 pt-6">
       {(branding.logoUrl || branding.shopName !== "PikaDrop") && (
         <div className="flex items-center gap-2 mb-3">
           {branding.logoUrl && (
@@ -529,6 +532,7 @@ export default function Catalog() {
           </div>
         </>
       )}
+      </div>
     </div>
   );
 }

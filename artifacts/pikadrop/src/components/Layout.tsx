@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import { PackageSearch, Heart, ShieldAlert, UserCircle, Package, Gift, Wallet, MessageSquare, Trophy } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useTelegramAuthContext } from "../lib/TelegramAuthContext";
-import { useListMyConversations } from "@workspace/api-client-react";
+import { useListMyConversations, useListMyGifts } from "@workspace/api-client-react";
 import { OwnerPasswordButton } from "./OwnerPasswordButton";
 import { BadgeStrip } from "./BadgeStrip";
 
@@ -30,6 +30,29 @@ function InboxNavItem({ active }: { active: boolean }) {
         )}
       </div>
       <span className="text-[8px] font-bold tracking-normal uppercase truncate max-w-full px-0.5">{t("nav.inbox")}</span>
+    </Link>
+  );
+}
+
+/** Profile nav icon with unread-gift badge. Isolated so the hook always runs at the same depth. */
+function ProfileNavItem({ active }: { active: boolean }) {
+  const { t } = useI18n();
+  const { data: gifts = [] } = useListMyGifts();
+  const unreadGifts = gifts.filter((g) => !g.acknowledged).length;
+  return (
+    <Link
+      href="/profile"
+      className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 transition-colors relative ${active ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
+    >
+      <div className="relative">
+        <UserCircle className="w-5 h-5" />
+        {unreadGifts > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-0.5 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center">
+            {unreadGifts > 9 ? "9+" : unreadGifts}
+          </span>
+        )}
+      </div>
+      <span className="text-[8px] font-bold tracking-normal uppercase truncate max-w-full px-0.5">{t("nav.profile")}</span>
     </Link>
   );
 }
@@ -91,10 +114,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <PackageSearch className="w-5 h-5" />
             <span className="text-[8px] font-bold tracking-normal uppercase truncate max-w-full px-0.5">{t("nav.catalog")}</span>
           </Link>
-          <Link href="/profile" className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 transition-colors ${location === "/profile" || location === "/purchases" ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-            <UserCircle className="w-5 h-5" />
-            <span className="text-[8px] font-bold tracking-normal uppercase truncate max-w-full px-0.5">{t("nav.profile")}</span>
-          </Link>
+          <ProfileNavItem active={location === "/profile" || location === "/purchases"} />
           <Link href="/wallet" className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 transition-colors ${location === "/wallet" ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
             <Wallet className="w-5 h-5" />
             <span className="text-[8px] font-bold tracking-normal uppercase truncate max-w-full px-0.5">{t("nav.wallet")}</span>
