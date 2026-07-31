@@ -49,6 +49,7 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
   const [username, setUsername] = useState("");
   const [age, setAge] = useState("");
   const [code, setCode] = useState("");
+  const [devCode, setDevCode] = useState<string | null>(null);
   const [showPw, setShowPw] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -99,6 +100,13 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
         if (code === "already_exists") setError(t("email.alreadyExists"));
         else setError(t("email.genericError"));
         return;
+      }
+      const d = data as { codeForDev?: string };
+      if (d?.codeForDev) {
+        setCode(d.codeForDev);
+        setDevCode(d.codeForDev);
+      } else {
+        setDevCode(null);
       }
       setPendingEmail(email);
       setRegStep("verify");
@@ -297,7 +305,15 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
         ) : isEmailMode && activeTab === "register" && regStep === "verify" ? (
           /* ── Register step 2: verify + profile ──────────────────── */
           <form onSubmit={handleVerify} className="space-y-4">
-            <p className="text-xs text-muted-foreground text-center">{t("email.codeHint")}</p>
+            {devCode ? (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-center space-y-1">
+                <p className="text-xs text-amber-400 font-medium">⚠️ Email не надіслано — RESEND_API_KEY не налаштований</p>
+                <p className="text-xs text-muted-foreground">Ваш код підтвердження (тільки для тестування):</p>
+                <p className="text-2xl font-mono font-bold tracking-widest text-amber-400">{devCode}</p>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground text-center">{t("email.codeHint")}</p>
+            )}
             <div className="space-y-1">
               <Label>{t("email.codeLabel")}</Label>
               <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("email.codePlaceholder")} required maxLength={6} inputMode="numeric" />
