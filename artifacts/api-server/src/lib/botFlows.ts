@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import {
   db,
@@ -276,16 +277,26 @@ export async function handleBotMessage(msg: BotMessage): Promise<void> {
   // Telegram client language, then their stored language, then English).
   const lang = await resolveBotLang(msg.fromId, msg.languageCode);
 
-  // Web login via bot OTP: /start weblogin_TOKEN
+  // Web login via bot code: /start weblogin_TOKEN
+  // Bot sends a 6-digit code; the user types it on the website to complete login.
   if (text.startsWith("/start weblogin_") || text.startsWith("/start weblogin ")) {
     const token = text.replace(/^\/start weblogin[_ ]/, "").trim();
     if (token) {
       const key = `botlogin:${token}`;
       const [row] = await db.select({ value: settingsTable.value }).from(settingsTable).where(eq(settingsTable.key, key));
       if (row?.value?.startsWith("pending:")) {
-        await db.insert(settingsTable).values({ key, value: `verified:${msg.fromId}` })
-          .onConflictDoUpdate({ target: settingsTable.key, set: { value: `verified:${msg.fromId}`, updatedAt: new Date() } });
-        await sendMessage(msg.chatId, `✅ <b>Авторизація підтверджена!</b>\n\nПовертайтеся на сайт — він автоматично увійде у ваш акаунт.`);
+        // Generate a 6-digit code and store its hash alongside the telegramId.
+        const code = String(crypto.randomInt(100000, 1000000));
+        const codeHash = crypto.createHash("sha256").update(code).digest("hex");
+        const ts = Date.now();
+        await db
+          .insert(settingsTable)
+          .values({ key, value: `coded:${ts}:${codeHash}:${msg.fromId}` })
+          .onConflictDoUpdate({ target: settingsTable.key, set: { value: `coded:${ts}:${codeHash}:${msg.fromId}`, updatedAt: new Date() } });
+        await sendMessage(
+          msg.chatId,
+          `🔑 <b>Ваш код для входу:</b>\n\n<code>${code}</code>\n\nВведіть його на сайті. Код дійсний 5 хвилин.`,
+        );
       } else {
         await sendMessage(msg.chatId, `❌ Посилання для входу вже не дійсне. Спробуйте ще раз на сайті.`);
       }

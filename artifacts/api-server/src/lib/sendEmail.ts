@@ -50,7 +50,10 @@ export async function sendEmail(
 
   // ── 2. Resend HTTP API ─────────────────────────────────────────────────────
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM ?? "PikaDrop <noreply@pikadrop.app>";
+  // Use the Resend-provided test sender if no custom domain is configured.
+  // "onboarding@resend.dev" works on all accounts without domain verification.
+  // Set EMAIL_FROM to use your own verified domain (e.g. "PikaDrop <hello@yourdomain.com>").
+  const from = process.env.EMAIL_FROM ?? "onboarding@resend.dev";
 
   if (apiKey) {
     try {

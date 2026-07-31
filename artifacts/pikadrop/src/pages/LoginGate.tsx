@@ -214,8 +214,7 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
       );
     }
 
-    // In a regular browser: offer the Telegram Login Widget so users can sign
-    // in without needing to open the Mini App.
+    // In a regular browser: use the bot-code flow (no domain verification needed).
     return (
       <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-center p-6 overflow-hidden bg-background text-foreground">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -229,7 +228,7 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
             <h1 className="text-2xl font-black tracking-tight">PikaDrop</h1>
             <p className="text-sm text-muted-foreground text-center">{t("login.message")}</p>
           </div>
-          <TelegramWidgetLogin onSuccess={invalidateSession} />
+          <TelegramBotOTPFlow qc={qc} restartNeeded={restartNeeded} t={t} />
         </div>
       </div>
     );
@@ -269,7 +268,7 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
 
         {/* Telegram tab content in "both" mode */}
         {hasBothModes && activeTab === "telegram" ? (
-          <TelegramWidgetLogin onSuccess={invalidateSession} />
+          <TelegramBotOTPFlow qc={qc} restartNeeded={restartNeeded} t={t} />
         ) : null}
 
         {/* Forgot password flow */}
@@ -438,6 +437,12 @@ function ErrorBox({ msg }: { msg: string }) {
   );
 }
 
+/**
+ * Telegram login via bot code.
+ * 1. Frontend requests a token → gets a deep link to the bot.
+ * 2. User opens the link → bot sends them a 6-digit code via Telegram message.
+ * 3. User types the code here → POST /auth/bot-otp/verify → session created.
+ */
 function TelegramBotOTPFlow({
   qc,
   restartNeeded,
@@ -447,65 +452,84 @@ function TelegramBotOTPFlow({
   restartNeeded: boolean;
   t: (key: string) => string;
 }) {
-  const [botToken, setBotToken] = useState("");
+  const [token, setToken] = useState("");
   const [botLink, setBotLink] = useState("");
   const [polling, setPolling] = useState(false);
+  const [codeRequired, setCodeRequired] = useState(false);
+  const [code, setCode] = useState("");
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const requestOTP = async () => {
     setError("");
     setExpired(false);
     setPolling(false);
+    setCodeRequired(false);
+    setCode("");
     try {
       const res = await fetch(`${apiBase()}/auth/bot-otp/request`, {
         method: "POST",
         credentials: "include",
       });
       if (!res.ok) throw new Error("Request failed");
-      const data = await res.json();
-      setBotToken(data.token);
-      setBotLink(data.botLink || "");
+      const data = await res.json() as { token?: string; botLink?: string };
+      setToken(data.token ?? "");
+      setBotLink(data.botLink ?? "");
       if (data.botLink) {
         setPolling(true);
       } else {
         setError("Спочатку налаштуйте бота в Constructor → ⚙️ Платформа");
       }
     } catch {
-      setError("Помилка запиту OTP");
+      setError("Помилка запиту. Спробуйте ще раз.");
     }
   };
 
-  useEffect(() => {
-    // Auto-request on mount
-    void requestOTP();
-  }, []);
+  // Auto-request on mount
+  useEffect(() => { void requestOTP(); }, []);
 
+  // Poll until the user opens the bot (pending → coded)
   useEffect(() => {
-    if (!polling || !botToken) return;
-
+    if (!polling || !token || codeRequired) return;
     const interval = setInterval(async () => {
       try {
-        const res = await fetch(`${apiBase()}/auth/bot-otp/poll?token=${botToken}`, {
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Poll failed");
-        const data = await res.json();
-
-        if (data.ready) {
-          setPolling(false);
-          void qc.invalidateQueries({ queryKey: getGetUserSessionQueryKey() });
-        } else if (data.expired) {
-          setPolling(false);
-          setExpired(true);
-        }
-      } catch {
-        // Silently retry
-      }
+        const res = await fetch(`${apiBase()}/auth/bot-otp/poll?token=${token}`, { credentials: "include" });
+        if (!res.ok) return;
+        const data = await res.json() as { ready?: boolean; expired?: boolean; codeRequired?: boolean };
+        if (data.codeRequired) { setPolling(false); setCodeRequired(true); }
+        else if (data.expired) { setPolling(false); setExpired(true); }
+      } catch { /* silently retry */ }
     }, 2000);
-
     return () => clearInterval(interval);
-  }, [polling, botToken, qc]);
+  }, [polling, token, codeRequired]);
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!code.trim() || !token) return;
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${apiBase()}/auth/bot-otp/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, code: code.trim() }),
+        credentials: "include",
+      });
+      const data = await res.json() as { code?: string };
+      if (!res.ok) {
+        if (data.code === "expired") { setError("Код прострочений."); setCodeRequired(false); setExpired(true); }
+        else if (data.code === "wrong_code") setError("Невірний код — перевірте повідомлення від бота.");
+        else setError("Помилка перевірки.");
+        return;
+      }
+      void qc.invalidateQueries({ queryKey: getGetUserSessionQueryKey() });
+    } catch {
+      setError("Помилка мережі. Спробуйте ще раз.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   if (restartNeeded) {
     return (
@@ -519,17 +543,13 @@ function TelegramBotOTPFlow({
   }
 
   if (error && !botLink) {
-    return (
-      <div className="space-y-4 text-center">
-        <ErrorBox msg={error} />
-      </div>
-    );
+    return <div className="space-y-4"><ErrorBox msg={error} /></div>;
   }
 
   if (expired) {
     return (
       <div className="space-y-4 text-center">
-        <p className="text-sm text-muted-foreground">Час вийшов. Спробуйте ще раз</p>
+        <p className="text-sm text-muted-foreground">Час вийшов. Спробуйте ще раз.</p>
         <Button variant="outline" className="w-full gap-2" onClick={requestOTP}>
           <RefreshCw className="w-4 h-4" /> Оновити
         </Button>
@@ -537,27 +557,54 @@ function TelegramBotOTPFlow({
     );
   }
 
-  if (polling && botLink) {
-    return (
-      <div className="space-y-4 text-center">
-        <Button
-          variant="default"
-          className="w-full gap-2"
-          onClick={() => window.open(botLink, "_blank")}
-        >
-          <Send className="w-4 h-4" /> Відкрити @бот
-        </Button>
-        <div className="flex items-center justify-center gap-2 text-muted-foreground">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          <p className="text-sm">Очікуємо підтвердження від бота...</p>
-        </div>
-      </div>
-    );
+  if (!botLink) {
+    return <div className="flex items-center justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>;
   }
 
   return (
-    <div className="flex items-center justify-center py-8">
-      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+    <div className="space-y-4">
+      {/* Step 1: open the bot to receive the code */}
+      <Button
+        variant={codeRequired ? "outline" : "default"}
+        className="w-full gap-2"
+        onClick={() => window.open(botLink, "_blank")}
+      >
+        <Send className="w-4 h-4" />
+        {codeRequired ? "Відкрити бота ще раз" : "Відкрити @бот → отримати код"}
+      </Button>
+
+      {/* While waiting for user to open the bot */}
+      {polling && !codeRequired && (
+        <div className="flex items-center justify-center gap-2 text-muted-foreground">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <p className="text-sm">Чекаємо, поки ви відкриєте бота…</p>
+        </div>
+      )}
+
+      {/* Step 2: enter the code the bot sent */}
+      {codeRequired && (
+        <form onSubmit={handleVerify} className="space-y-3">
+          <p className="text-sm text-muted-foreground text-center">
+            ✅ Бот надіслав вам код. Введіть його нижче:
+          </p>
+          <Input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="123456"
+            maxLength={6}
+            inputMode="numeric"
+            className="text-center text-xl font-mono tracking-widest"
+            autoFocus
+            required
+          />
+          {error && <ErrorBox msg={error} />}
+          <Button type="submit" className="w-full" disabled={submitting || code.trim().length < 6}>
+            {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Підтвердити"}
+          </Button>
+        </form>
+      )}
+
+      {error && codeRequired === false && botLink && <ErrorBox msg={error} />}
     </div>
   );
 }

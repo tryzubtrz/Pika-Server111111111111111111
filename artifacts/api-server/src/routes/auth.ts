@@ -874,7 +874,7 @@ router.post("/auth/bot-otp/request", async (req, res): Promise<void> => {
   res.json({ token, botLink, botUsername });
 });
 
-/** GET /auth/bot-otp/poll?token= — poll until bot confirms login. */
+/** GET /auth/bot-otp/poll?token= — poll until the user has opened the bot (returns codeRequired). */
 router.get("/auth/bot-otp/poll", async (req, res): Promise<void> => {
   const token = (req.query.token as string)?.trim();
   if (!token) { res.status(400).json({ error: "token required" }); return; }
@@ -895,32 +895,68 @@ router.get("/auth/bot-otp/poll", async (req, res): Promise<void> => {
     return;
   }
 
-  if (row.value.startsWith("verified:")) {
-    const telegramId = parseInt(row.value.slice("verified:".length), 10);
-    await db.delete(settingsTable).where(eq(settingsTable.key, key));
-
-    if (isNaN(telegramId)) { res.status(500).json({ error: "Invalid session data" }); return; }
-
-    const now = new Date();
-    const [dbUser] = await db
-      .insert(usersTable)
-      .values({ telegramId, lastSeenAt: now })
-      .onConflictDoUpdate({ target: usersTable.telegramId, set: { lastSeenAt: now } })
-      .returning();
-
-    if (dbUser?.isBanned) { res.status(403).json({ error: "Account suspended" }); return; }
-
-    await getOrCreateReferralCode(telegramId);
-
-    const sessionPayload = JSON.stringify({ id: telegramId, ts: Date.now() });
-    res.cookie(USER_SESSION_COOKIE, sessionPayload, {
-      httpOnly: true, signed: true, sameSite: "lax", maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-    res.json({ ready: true });
+  // Bot has sent the code — tell the frontend to show the code entry field.
+  if (row.value.startsWith("coded:")) {
+    res.json({ ready: false, codeRequired: true });
     return;
   }
 
   res.json({ ready: false });
+});
+
+/** POST /auth/bot-otp/verify — validate the 6-digit code the bot sent and create a session. */
+router.post("/auth/bot-otp/verify", async (req, res): Promise<void> => {
+  const { token, code } = req.body as { token?: string; code?: string };
+  if (!token || !code) { res.status(400).json({ error: "token and code required" }); return; }
+
+  const key = `botlogin:${token}`;
+  const [row] = await db.select({ value: settingsTable.value }).from(settingsTable).where(eq(settingsTable.key, key));
+
+  if (!row || !row.value.startsWith("coded:")) {
+    res.status(400).json({ code: "not_ready", error: "No code pending. Please open the bot first." });
+    return;
+  }
+
+  // Format: "coded:TIMESTAMP:CODEHASH:TELEGRAM_ID"
+  const parts = row.value.split(":");
+  if (parts.length < 4) { res.status(500).json({ error: "Invalid session data" }); return; }
+  const ts = parseInt(parts[1]!, 10);
+  const storedHash = parts[2]!;
+  const telegramId = parseInt(parts[3]!, 10);
+
+  if (Date.now() - ts > 5 * 60 * 1000) {
+    await db.delete(settingsTable).where(eq(settingsTable.key, key));
+    res.status(400).json({ code: "expired", error: "Code has expired. Please try again." });
+    return;
+  }
+
+  const { createHash } = await import("crypto");
+  const inputHash = createHash("sha256").update(code.trim()).digest("hex");
+  if (inputHash !== storedHash) {
+    res.status(400).json({ code: "wrong_code", error: "Incorrect code." });
+    return;
+  }
+
+  await db.delete(settingsTable).where(eq(settingsTable.key, key));
+
+  if (isNaN(telegramId)) { res.status(500).json({ error: "Invalid session data" }); return; }
+
+  const now = new Date();
+  const [dbUser] = await db
+    .insert(usersTable)
+    .values({ telegramId, lastSeenAt: now })
+    .onConflictDoUpdate({ target: usersTable.telegramId, set: { lastSeenAt: now } })
+    .returning();
+
+  if (dbUser?.isBanned) { res.status(403).json({ error: "Account suspended" }); return; }
+
+  await getOrCreateReferralCode(telegramId);
+
+  const sessionPayload = JSON.stringify({ id: telegramId, ts: Date.now() });
+  res.cookie(USER_SESSION_COOKIE, sessionPayload, {
+    httpOnly: true, signed: true, sameSite: "lax", maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+  res.json({ authenticated: true });
 });
 
 /** Generate a one-time admin password (owner only). Returns the plaintext OTP. */
