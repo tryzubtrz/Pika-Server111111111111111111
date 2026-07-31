@@ -20,7 +20,7 @@ import {
 } from "../middlewares/telegramAuth";
 import { db, usersTable, adminsTable, emailUsersTable, settingsTable } from "@workspace/db";
 import { and, eq, isNull } from "drizzle-orm";
-import { randomUUID } from "crypto";
+import { randomUUID, createHash } from "crypto";
 import { verifyTempPassword, generatePasswordForOwner } from "../lib/adminPassword";
 import { OWNER_TELEGRAM_ID, sendMessage, getBotToken, getOwnerTelegramId, getBotUsername, verifyTelegramLoginWidget } from "../lib/telegramApi";
 import { verifySubAdminLogin, requestOtp, verifyOtp, isOtpEligible } from "../lib/subAdminLogin";
@@ -956,6 +956,133 @@ router.post("/auth/bot-otp/verify", async (req, res): Promise<void> => {
   res.cookie(USER_SESSION_COOKIE, sessionPayload, {
     httpOnly: true, signed: true, sameSite: "lax", maxAge: 7 * 24 * 60 * 60 * 1000,
   });
+  res.json({ authenticated: true });
+});
+
+// ---------------------------------------------------------------------------
+// Telegram-ID OTP registration/login
+// ---------------------------------------------------------------------------
+
+const TG_ID_OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+/** POST /auth/tg-id/send-code — generate & send a 6-digit code to a Telegram user by their numeric ID. */
+router.post("/auth/tg-id/send-code", async (req, res): Promise<void> => {
+  const authMode = await getAuthMode();
+  if (authMode === "email_only") { res.status(403).json({ error: "Telegram auth is disabled." }); return; }
+
+  const raw = (req.body as { telegramId?: unknown }).telegramId;
+  const telegramId = typeof raw === "number" ? raw : parseInt(String(raw ?? ""), 10);
+  if (!telegramId || !Number.isInteger(telegramId) || telegramId <= 0) {
+    res.status(400).json({ code: "invalid_id", error: "Введіть коректний Telegram ID (тільки цифри)." });
+    return;
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const hash = createHash("sha256").update(code).digest("hex");
+  const key = `tgidotp:${telegramId}`;
+
+  await db
+    .insert(settingsTable)
+    .values({ key, value: `${hash}:${Date.now()}` })
+    .onConflictDoUpdate({ target: settingsTable.key, set: { value: `${hash}:${Date.now()}`, updatedAt: new Date() } });
+
+  const botUsername = await getBotUsername();
+  const sent = await sendMessage(
+    telegramId,
+    `🔐 Ваш код входу в <b>PikaDrop</b>: <b>${code}</b>\n\nВведіть його на сайті. Дійсний 10 хвилин.`,
+  );
+
+  if (!sent) {
+    await db.delete(settingsTable).where(eq(settingsTable.key, key));
+    res.status(400).json({
+      code: "not_started",
+      error: "Бот не зміг надіслати вам повідомлення. Спочатку запустіть бота, потім спробуйте ще раз.",
+      botLink: botUsername ? `https://t.me/${botUsername}` : null,
+    });
+    return;
+  }
+
+  res.json({ ok: true });
+});
+
+/** POST /auth/tg-id/verify — verify 6-digit code; returns session (existing user) or {needsProfile:true} (new). */
+router.post("/auth/tg-id/verify", async (req, res): Promise<void> => {
+  const { telegramId: rawId, code } = req.body as { telegramId?: unknown; code?: string };
+  const telegramId = typeof rawId === "number" ? rawId : parseInt(String(rawId ?? ""), 10);
+  if (!telegramId || !code) { res.status(400).json({ error: "telegramId and code required" }); return; }
+
+  const key = `tgidotp:${telegramId}`;
+  const [row] = await db.select({ value: settingsTable.value }).from(settingsTable).where(eq(settingsTable.key, key));
+  if (!row) { res.status(400).json({ code: "no_code", error: "Код не знайдено. Запросіть новий." }); return; }
+
+  const [storedHash, tsStr] = row.value.split(":");
+  if (Date.now() - parseInt(tsStr!, 10) > TG_ID_OTP_TTL_MS) {
+    await db.delete(settingsTable).where(eq(settingsTable.key, key));
+    res.status(400).json({ code: "expired", error: "Код прострочений. Запросіть новий." });
+    return;
+  }
+
+  const inputHash = createHash("sha256").update(code.trim()).digest("hex");
+  if (inputHash !== storedHash) {
+    res.status(400).json({ code: "wrong_code", error: "Невірний код. Перевірте повідомлення від бота." });
+    return;
+  }
+
+  const [existing] = await db.select().from(usersTable).where(eq(usersTable.telegramId, telegramId));
+  if (existing) {
+    if (existing.isBanned) { await db.delete(settingsTable).where(eq(settingsTable.key, key)); res.status(403).json({ error: "Акаунт заблоковано." }); return; }
+    await db.delete(settingsTable).where(eq(settingsTable.key, key));
+    const sessionPayload = JSON.stringify({ id: telegramId, ts: Date.now() });
+    res.cookie(USER_SESSION_COOKIE, sessionPayload, { httpOnly: true, signed: true, sameSite: "lax", maxAge: 7 * 24 * 60 * 60 * 1000 });
+    res.json({ authenticated: true });
+  } else {
+    // Keep the code alive so /complete-profile can re-verify it.
+    res.json({ needsProfile: true });
+  }
+});
+
+/** POST /auth/tg-id/complete-profile — finish new-user registration after code verified. */
+router.post("/auth/tg-id/complete-profile", async (req, res): Promise<void> => {
+  const { telegramId: rawId, code, firstName, username } = req.body as {
+    telegramId?: unknown; code?: string; firstName?: string; username?: string;
+  };
+  const telegramId = typeof rawId === "number" ? rawId : parseInt(String(rawId ?? ""), 10);
+  if (!telegramId || !code || !firstName?.trim()) {
+    res.status(400).json({ error: "telegramId, code та ім'я обов'язкові." });
+    return;
+  }
+
+  // Re-verify code is still valid
+  const key = `tgidotp:${telegramId}`;
+  const [row] = await db.select({ value: settingsTable.value }).from(settingsTable).where(eq(settingsTable.key, key));
+  if (!row) { res.status(400).json({ code: "expired", error: "Сесія прострочена. Почніть спочатку." }); return; }
+  const [storedHash, tsStr] = row.value.split(":");
+  if (Date.now() - parseInt(tsStr!, 10) > TG_ID_OTP_TTL_MS) {
+    await db.delete(settingsTable).where(eq(settingsTable.key, key));
+    res.status(400).json({ code: "expired", error: "Сесія прострочена. Почніть спочатку." });
+    return;
+  }
+  const inputHash = createHash("sha256").update(code.trim()).digest("hex");
+  if (inputHash !== storedHash) { res.status(400).json({ code: "wrong_code", error: "Невірна сесія." }); return; }
+
+  await db.delete(settingsTable).where(eq(settingsTable.key, key));
+
+  const now = new Date();
+  const [dbUser] = await db
+    .insert(usersTable)
+    .values({ telegramId, firstName: firstName.trim(), username: username?.trim().replace(/^@/, "") || null, lastSeenAt: now })
+    .onConflictDoUpdate({
+      target: usersTable.telegramId,
+      set: { firstName: firstName.trim(), username: username?.trim().replace(/^@/, "") || null, lastSeenAt: now },
+    })
+    .returning();
+
+  if (dbUser?.isBanned) { res.status(403).json({ error: "Акаунт заблоковано." }); return; }
+
+  await getOrCreateReferralCode(telegramId);
+
+  const sessionPayload = JSON.stringify({ id: telegramId, ts: Date.now() });
+  res.cookie(USER_SESSION_COOKIE, sessionPayload, { httpOnly: true, signed: true, sameSite: "lax", maxAge: 7 * 24 * 60 * 60 * 1000 });
   res.json({ authenticated: true });
 });
 

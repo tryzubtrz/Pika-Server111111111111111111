@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Lock, Loader2, RefreshCw, Mail, Eye, EyeOff, AlertCircle, CheckCircle, Send } from "lucide-react";
+import { Lock, Loader2, RefreshCw, Mail, Eye, EyeOff, AlertCircle, CheckCircle, Send, MessageCircle } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -216,7 +216,7 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
       );
     }
 
-    // In a regular browser: use the bot-code flow (no domain verification needed).
+    // In a regular browser: use the Telegram-ID OTP flow.
     return (
       <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-center p-6 overflow-hidden bg-background text-foreground">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -225,12 +225,12 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
         <div className="relative z-10 w-full max-w-sm space-y-6 animate-in fade-in zoom-in duration-500">
           <div className="flex flex-col items-center gap-3">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-primary/40 bg-primary/10">
-              <Lock className="h-8 w-8 text-primary" />
+              <MessageCircle className="h-8 w-8 text-primary" />
             </div>
             <h1 className="text-2xl font-black tracking-tight">PikaDrop</h1>
-            <p className="text-sm text-muted-foreground text-center">{t("login.message")}</p>
+            <p className="text-sm text-muted-foreground text-center">Вхід через Telegram</p>
           </div>
-          <TelegramBotOTPFlow qc={qc} restartNeeded={restartNeeded} t={t} />
+          <TelegramIdFlow qc={qc} />
         </div>
       </div>
     );
@@ -270,7 +270,7 @@ export default function LoginGate({ loading = false, restartNeeded = false }: Lo
 
         {/* Telegram tab content in "both" mode */}
         {hasBothModes && activeTab === "telegram" ? (
-          <TelegramBotOTPFlow qc={qc} restartNeeded={restartNeeded} t={t} />
+          <TelegramIdFlow qc={qc} />
         ) : null}
 
         {/* Forgot password flow */}
@@ -436,6 +436,188 @@ function ErrorBox({ msg }: { msg: string }) {
       <AlertCircle className="w-4 h-4 shrink-0" />
       <span>{msg}</span>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// NEW: Telegram-ID OTP flow
+// User types their numeric Telegram ID → bot sends code → code verified →
+// new users fill profile, returning users get session immediately.
+// ---------------------------------------------------------------------------
+type TgIdStep = "id" | "code" | "profile";
+
+function TelegramIdFlow({ qc }: { qc: ReturnType<typeof useQueryClient> }) {
+  const [step, setStep] = useState<TgIdStep>("id");
+  const [telegramId, setTelegramId] = useState("");
+  const [code, setCode] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [username, setUsername] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [botLink, setBotLink] = useState("");
+
+  function invalidate() { void qc.invalidateQueries({ queryKey: getGetUserSessionQueryKey() }); }
+
+  async function handleSendCode(e: React.FormEvent) {
+    e.preventDefault();
+    setError(""); setBotLink("");
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${apiBase()}/auth/tg-id/send-code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ telegramId: parseInt(telegramId, 10) }),
+        credentials: "include",
+      });
+      const data = await res.json() as { ok?: boolean; code?: string; error?: string; botLink?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Помилка. Спробуйте ще раз.");
+        if (data.code === "not_started" && data.botLink) setBotLink(data.botLink);
+        return;
+      }
+      setStep("code");
+    } catch { setError("Помилка мережі. Спробуйте ще раз."); }
+    finally { setSubmitting(false); }
+  }
+
+  async function handleVerifyCode(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${apiBase()}/auth/tg-id/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ telegramId: parseInt(telegramId, 10), code: code.trim() }),
+        credentials: "include",
+      });
+      const data = await res.json() as { authenticated?: boolean; needsProfile?: boolean; code?: string; error?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Помилка перевірки.");
+        return;
+      }
+      if (data.authenticated) { invalidate(); }
+      else if (data.needsProfile) { setStep("profile"); }
+    } catch { setError("Помилка мережі. Спробуйте ще раз."); }
+    finally { setSubmitting(false); }
+  }
+
+  async function handleCompleteProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!firstName.trim()) { setError("Введіть своє ім'я."); return; }
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${apiBase()}/auth/tg-id/complete-profile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          telegramId: parseInt(telegramId, 10),
+          code: code.trim(),
+          firstName: firstName.trim(),
+          username: username.trim().replace(/^@/, "") || undefined,
+        }),
+        credentials: "include",
+      });
+      const data = await res.json() as { authenticated?: boolean; code?: string; error?: string };
+      if (!res.ok) { setError(data.error ?? "Помилка реєстрації."); return; }
+      invalidate();
+    } catch { setError("Помилка мережі. Спробуйте ще раз."); }
+    finally { setSubmitting(false); }
+  }
+
+  if (step === "id") {
+    return (
+      <div className="space-y-4">
+        <form onSubmit={handleSendCode} className="space-y-4">
+          <div className="space-y-1">
+            <Label>Telegram ID</Label>
+            <Input
+              type="text"
+              inputMode="numeric"
+              value={telegramId}
+              onChange={e => { setTelegramId(e.target.value.replace(/\D/g, "")); setBotLink(""); setError(""); }}
+              placeholder="123456789"
+              required
+              autoFocus
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Не знаєш свій ID?{" "}
+            <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" className="underline text-primary">
+              Напиши @userinfobot у Telegram
+            </a>{" "}
+            і скопіюй число.
+          </p>
+          {error && (
+            <div className="space-y-2">
+              <ErrorBox msg={error} />
+              {botLink && (
+                <Button type="button" variant="outline" className="w-full gap-2" onClick={() => window.open(botLink, "_blank")}>
+                  <Send className="w-4 h-4" /> Запустити бота
+                </Button>
+              )}
+            </div>
+          )}
+          <Button type="submit" className="w-full" disabled={submitting || telegramId.length < 5}>
+            {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Надіслати код →"}
+          </Button>
+        </form>
+      </div>
+    );
+  }
+
+  if (step === "code") {
+    return (
+      <form onSubmit={handleVerifyCode} className="space-y-4">
+        <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-center space-y-1">
+          <p className="text-sm font-medium">✅ Код надіслано!</p>
+          <p className="text-xs text-muted-foreground">Перевір Telegram — бот щойно надіслав тобі 6-значний код.</p>
+        </div>
+        <div className="space-y-1">
+          <Label>6-значний код</Label>
+          <Input
+            value={code}
+            onChange={e => { setCode(e.target.value.replace(/\D/g, "")); setError(""); }}
+            placeholder="123456"
+            maxLength={6}
+            inputMode="numeric"
+            className="text-center text-xl font-mono tracking-widest"
+            autoFocus
+            required
+          />
+        </div>
+        {error && <ErrorBox msg={error} />}
+        <Button type="submit" className="w-full" disabled={submitting || code.length < 6}>
+          {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Підтвердити →"}
+        </Button>
+        <button type="button" className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors" onClick={() => { setStep("id"); setCode(""); setError(""); }}>
+          ← Інший ID / Надіслати ще раз
+        </button>
+      </form>
+    );
+  }
+
+  // step === "profile"
+  return (
+    <form onSubmit={handleCompleteProfile} className="space-y-4">
+      <div className="text-center space-y-1">
+        <p className="text-sm font-medium">👋 Ласкаво просимо до PikaDrop!</p>
+        <p className="text-xs text-muted-foreground">Заповни профіль для завершення реєстрації.</p>
+      </div>
+      <div className="space-y-1">
+        <Label>Ім'я <span className="text-destructive">*</span></Label>
+        <Input value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="Твоє ім'я" required autoFocus />
+      </div>
+      <div className="space-y-1">
+        <Label>Нікнейм (необов'язково)</Label>
+        <Input value={username} onChange={e => setUsername(e.target.value)} placeholder="@handle" />
+      </div>
+      {error && <ErrorBox msg={error} />}
+      <Button type="submit" className="w-full" disabled={submitting || !firstName.trim()}>
+        {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Завершити реєстрацію →"}
+      </Button>
+    </form>
   );
 }
 
